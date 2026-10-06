@@ -262,6 +262,7 @@ async function accountSeries(accountId, range) {
   if (!symbolIds.length) return [];
   const firstTradeDate = dayUTC(symRows[0].first_traded);
   const start = rangeFrom && rangeFrom > firstTradeDate ? rangeFrom : firstTradeDate;
+  const coversAllHistory = !rangeFrom || rangeFrom <= firstTradeDate;
 
   const spine = await tradingDays(symbolIds, start, today);
 
@@ -308,6 +309,16 @@ async function accountSeries(accountId, range) {
     const holdings = await pricedHoldings(accountId);
     const { value } = summarize(holdings);
     series.push({ date: today, value });
+  }
+
+  // When the window reaches back past the first trade, open on an empty day. It
+  // carries invested = 0, which adjustedSeries lifts to total contributions — so
+  // the baseline is what was paid, not the first day's close, and the change
+  // figure reconciles with the account's all-time return. Derived, never cached.
+  if (coversAllHistory) {
+    const d = new Date(`${firstTradeDate}T00:00:00Z`);
+    d.setUTCDate(d.getUTCDate() - 1);
+    series.unshift({ date: dayUTC(d), value: 0 });
   }
 
   // Attach cumulative net contributions to each point.

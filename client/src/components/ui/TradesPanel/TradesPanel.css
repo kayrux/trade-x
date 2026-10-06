@@ -169,6 +169,15 @@
   box-sizing: border-box;
 }
 
+/* The date input can't shrink below its yyyy-mm-dd + picker icon width, so give it a full row. */
+.trades-panel__field--date {
+  grid-column: 1 / -1;
+}
+
+.trades-panel__field input[type='date'] {
+  padding-right: 6px;
+}
+
 .trades-panel__field input:focus {
   outline: none;
   border-color: var(--color-accent);

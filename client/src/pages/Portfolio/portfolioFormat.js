@@ -66,6 +66,10 @@ export function changeClass(val) {
 // lifted by the contributions made *after* it, so deposits cause no jump and only
 // market movement moves the line. The final point is unchanged (investedLast −
 // investedLast = 0), so the chart still ends at the real current value.
+//
+// A window reaching past the first trade opens on an empty day (value 0,
+// invested 0), which this lifts to investedLast — so the series baselines at what
+// was paid rather than at the first day's close.
 export function adjustedSeries(series) {
   if (!series || !series.length) return [];
   const investedLast = Number(series[series.length - 1].invested ?? 0);

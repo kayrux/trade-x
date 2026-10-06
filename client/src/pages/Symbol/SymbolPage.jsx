@@ -7,6 +7,7 @@ import SymbolDetail from '../../components/ui/SymbolDetail/SymbolDetail';
 import SymbolHoldings from '../../components/ui/SymbolHoldings/SymbolHoldings';
 import TradesPanel from '../../components/ui/TradesPanel/TradesPanel';
 import TradesActivity from '../../components/ui/TradesActivity/TradesActivity';
+import TradeEditModal from '../../components/ui/TradeEditModal/TradeEditModal';
 import CompanyNews from '../../components/ui/CompanyNews/CompanyNews';
 import WatchlistStar from '../../components/ui/WatchlistStar/WatchlistStar';
 import { deleteTrade } from '../../lib/api/trades';
@@ -38,10 +39,8 @@ function SymbolPage() {
   const [holdingsVersion, setHoldingsVersion] = useState(0);
   const bumpHoldings = useCallback(() => setHoldingsVersion((v) => v + 1), []);
 
-  // The activity list sits below the holdings, apart from the trade panel's
-  // form, so editing a trade hands it back up here for the panel to load.
-  const [editRequest, setEditRequest] = useState(null);
-  const clearEditRequest = useCallback(() => setEditRequest(null), []);
+  // Editing a trade opens a dialog, separate from the add form in the panel.
+  const [editingTrade, setEditingTrade] = useState(null);
 
   const handleDeleteTrade = useCallback(
     async (id) => {
@@ -81,11 +80,8 @@ function SymbolPage() {
                 <TradesPanel
                   symbol={symbol}
                   quote={quote}
-                  trades={trades}
                   refetch={refetch}
                   onTradeChange={bumpHoldings}
-                  editRequest={editRequest}
-                  onEditHandled={clearEditRequest}
                 />
               )}
             </div>
@@ -97,7 +93,7 @@ function SymbolPage() {
                 trades={trades}
                 loading={tradesLoading}
                 accountName={accountLabel(activeAccount)}
-                onEdit={setEditRequest}
+                onEdit={setEditingTrade}
                 onDelete={handleDeleteTrade}
               />
             )}
@@ -109,6 +105,18 @@ function SymbolPage() {
           </p>
         )}
       </div>
+      {editingTrade && (
+        <TradeEditModal
+          symbol={symbol}
+          trade={editingTrade}
+          onCancel={() => setEditingTrade(null)}
+          onSaved={async () => {
+            setEditingTrade(null);
+            await refetch();
+            bumpHoldings();
+          }}
+        />
+      )}
     </PageLayout>
   );
 }

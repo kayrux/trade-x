@@ -86,6 +86,7 @@ function Portfolio() {
       )}
       <div className="portfolio">
         <header className="portfolio__header">
+          <h1 className="portfolio__title">Portfolio</h1>
           <div className="portfolio__value-row">
             <span className="portfolio__value">
               {summaryLoading ? '—' : secret(formatMoney(totalValue))}

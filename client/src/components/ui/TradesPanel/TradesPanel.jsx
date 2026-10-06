@@ -1,5 +1,5 @@
 import { useState, useMemo, useEffect } from 'react';
-import { createTrade, updateTrade } from '../../../lib/api/trades';
+import { createTrade } from '../../../lib/api/trades';
 import { useSnackbar } from '../../../context/SnackbarContext';
 import { useAccounts, accountLabel } from '../../../context/AccountContext';
 import { getMicCurrency } from '../../../lib/constants';
@@ -15,13 +15,6 @@ const CURRENCIES = ['USD', 'CAD', 'EUR', 'GBP'];
 // default — not a UTC one that could roll to tomorrow in the evening.
 function todayStr() {
   return new Intl.DateTimeFormat('en-CA').format(new Date());
-}
-
-function qtyLabel(val) {
-  const n = parseFloat(val);
-  if (!Number.isFinite(n)) return '—';
-  // Trim trailing zeros from the DECIMAL(18,6) the API returns.
-  return String(Number(n.toFixed(6)));
 }
 
 const numFmt = new Intl.NumberFormat('en-US', {
@@ -43,7 +36,7 @@ const emptyForm = (currency) => ({
   note: '',
 });
 
-function TradesPanel({ symbol, quote, trades, refetch, onTradeChange, editRequest, onEditHandled }) {
+function TradesPanel({ symbol, quote, refetch, onTradeChange }) {
   const { showSnackbar } = useSnackbar();
   const {
     accounts,
@@ -56,7 +49,6 @@ function TradesPanel({ symbol, quote, trades, refetch, onTradeChange, editReques
   const defaultCurrency = getMicCurrency(quote?.exchange) || 'USD';
 
   const [form, setForm] = useState(() => emptyForm(defaultCurrency));
-  const [editingId, setEditingId] = useState(null);
   const [submitting, setSubmitting] = useState(false);
 
   // First-account creation (empty state only). Managing accounts — creating
@@ -64,41 +56,12 @@ function TradesPanel({ symbol, quote, trades, refetch, onTradeChange, editReques
   const [newName, setNewName] = useState('');
   const [newType, setNewType] = useState('TFSA');
 
-  // Keep the form's currency default in step with the symbol until the user
-  // overrides it (only while adding, not mid-edit).
+  // Keep the form's currency default in step with the symbol.
   useEffect(() => {
-    if (!editingId) setForm((f) => ({ ...f, currency: defaultCurrency }));
-  }, [defaultCurrency, editingId]);
+    setForm((f) => ({ ...f, currency: defaultCurrency }));
+  }, [defaultCurrency]);
 
-  // The activity list lives below the holdings now; its Edit button hands the
-  // trade up through the page, which passes it back here to load into the form.
-  useEffect(() => {
-    if (!editRequest) return;
-    setEditingId(editRequest.id);
-    setForm({
-      side: editRequest.side,
-      quantity: qtyLabel(editRequest.quantity),
-      price: String(parseFloat(editRequest.price)),
-      currency: editRequest.currency,
-      traded_at: editRequest.traded_at.split('T')[0],
-      note: editRequest.note || '',
-    });
-    onEditHandled?.();
-  }, [editRequest, onEditHandled]);
-
-  // If the trade being edited is deleted (from the activity list), drop back to
-  // a blank add form instead of trying to save an id that no longer exists.
-  useEffect(() => {
-    if (editingId && !trades.some((t) => t.id === editingId)) {
-      setForm(emptyForm(defaultCurrency));
-      setEditingId(null);
-    }
-  }, [trades, editingId, defaultCurrency]);
-
-  const resetForm = () => {
-    setForm(emptyForm(defaultCurrency));
-    setEditingId(null);
-  };
+  const resetForm = () => setForm(emptyForm(defaultCurrency));
 
   const currencyOptions = useMemo(() => {
     const set = new Set([defaultCurrency, ...CURRENCIES]);
@@ -153,13 +116,8 @@ function TradesPanel({ symbol, quote, trades, refetch, onTradeChange, editReques
 
     setSubmitting(true);
     try {
-      if (editingId) {
-        await updateTrade(editingId, payload);
-        showSnackbar({ message: 'Trade updated', variant: 'success' });
-      } else {
-        await createTrade({ account_id: activeAccount.id, symbol, ...payload });
-        showSnackbar({ message: 'Trade recorded', variant: 'success' });
-      }
+      await createTrade({ account_id: activeAccount.id, symbol, ...payload });
+      showSnackbar({ message: 'Trade recorded', variant: 'success' });
       resetForm();
       await refetch();
       onTradeChange?.();
@@ -255,7 +213,7 @@ function TradesPanel({ symbol, quote, trades, refetch, onTradeChange, editReques
                 ))}
               </select>
             </label>
-            <label className="trades-panel__field">
+            <label className="trades-panel__field trades-panel__field--date">
               <span>Date</span>
               <input type="date" value={form.traded_at} onChange={setField('traded_at')} />
             </label>
@@ -275,11 +233,8 @@ function TradesPanel({ symbol, quote, trades, refetch, onTradeChange, editReques
 
           <div className="trades-panel__actions">
             <button type="submit" className="trades-panel__submit" disabled={submitting}>
-              {editingId ? 'Save changes' : `Record ${form.side}`}
+              {`Record ${form.side}`}
             </button>
-            {editingId && (
-              <button type="button" className="trades-panel__cancel" onClick={resetForm}>Cancel</button>
-            )}
           </div>
         </form>
       )}
