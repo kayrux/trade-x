@@ -1,0 +1,166 @@
+.donut {
+  display: flex;
+  align-items: center;
+  gap: 28px;
+  flex-wrap: wrap;
+}
+
+.donut__figure {
+  position: relative;
+  flex: none;
+}
+
+.donut__svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  overflow: visible;
+}
+
+.donut__arc {
+  transition: opacity 0.15s ease, stroke-width 0.15s ease;
+  cursor: default;
+}
+
+.donut__arc--dim {
+  opacity: 0.45;
+}
+
+/* The ring breathes instead of covering a 220px hole with a spinner, which
+   reads as broken at this size. */
+.donut__svg--loading circle {
+  animation: donut-pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes donut-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.4; }
+}
+
+.donut__center {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  pointer-events: none;
+  padding: 0 22%;
+  text-align: center;
+}
+
+.donut__center-value {
+  font-size: 1.15rem;
+  font-weight: 700;
+  color: var(--color-text-primary);
+}
+
+.donut__center-caption {
+  font-size: 0.65rem;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: var(--color-text-muted);
+}
+
+.donut__legend {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  flex: 1 1 260px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.donut__item {
+  display: block;
+}
+
+/* One grid-bearing element per row, whether it ends up a button or a div, so
+   the columns line up without subgrid. */
+.donut__row {
+  display: grid;
+  grid-template-columns: 10px minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 6px 8px;
+  border: none;
+  border-radius: 8px;
+  background: none;
+  font: inherit;
+  font-size: 0.8rem;
+  color: inherit;
+  text-align: left;
+  transition: background 0.15s ease;
+}
+
+.donut__row--clickable {
+  cursor: pointer;
+}
+
+.donut__row--active {
+  background: var(--color-surface-hover);
+}
+
+.donut__row:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: -2px;
+}
+
+.donut__swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  flex: none;
+}
+
+.donut__label {
+  color: var(--color-text-primary);
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.donut__pct {
+  color: var(--color-text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.donut__value {
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.donut__skel {
+  margin: 6px 8px;
+  display: block;
+  height: 12px;
+  border-radius: 6px;
+  background: var(--color-surface-active);
+  animation: donut-pulse 1.4s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .donut__arc,
+  .donut__row {
+    transition: none;
+  }
+  .donut__svg--loading circle,
+  .donut__skel {
+    animation: none;
+  }
+}
+
+@media (max-width: 620px) {
+  .donut {
+    gap: 18px;
+    justify-content: center;
+  }
+  .donut__legend {
+    flex-basis: 100%;
+  }
+}

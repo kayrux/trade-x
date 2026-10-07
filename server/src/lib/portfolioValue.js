@@ -121,6 +121,65 @@ function summarize(holdings) {
   return { value, cost_basis: cost, return_abs: returnAbs, return_pct: returnPct };
 }
 
+// Folds priced holdings from several accounts into one row per ticker, for a
+// whole-portfolio allocation view. Keying on the ticker also merges the ~28
+// tickers that sit on two symbols rows under different FIGIs.
+//
+// Shares summarize()'s convention of skipping nulls: a field is null only when
+// every contributor was null. avg_cost and price are re-derived rather than
+// copied from one account, and returns are recomputed rather than summed.
+function mergeHoldingsByTicker(holdings) {
+  const merged = new Map();
+
+  for (const h of holdings) {
+    let row = merged.get(h.symbol);
+    if (!row) {
+      row = {
+        symbol: h.symbol,
+        name: h.name,
+        currency: h.currency,
+        quantity: 0,
+        market_value: null,
+        cost_value: null,
+        realized_pnl: 0,
+        _currencyMixed: false,
+      };
+      merged.set(h.symbol, row);
+    }
+    row.quantity += h.quantity;
+    row.realized_pnl += h.realized_pnl;
+    if (h.market_value != null) row.market_value = (row.market_value ?? 0) + h.market_value;
+    if (h.cost_value != null) row.cost_value = (row.cost_value ?? 0) + h.cost_value;
+    if (row.name == null) row.name = h.name;
+    // A USD+CAD position has no single currency; null means mixed, and claiming
+    // whichever came first would be worse than saying so.
+    if (h.currency && row.currency && h.currency !== row.currency) row._currencyMixed = true;
+    if (!row.currency) row.currency = h.currency;
+  }
+
+  return [...merged.values()]
+    .map((row) => {
+      const returnAbs =
+        row.market_value != null && row.cost_value != null
+          ? row.market_value - row.cost_value
+          : null;
+      return {
+        symbol: row.symbol,
+        name: row.name,
+        currency: row._currencyMixed ? null : row.currency,
+        quantity: row.quantity,
+        avg_cost: row.cost_value != null && row.quantity ? row.cost_value / row.quantity : null,
+        price: row.market_value != null && row.quantity ? row.market_value / row.quantity : null,
+        market_value: row.market_value,
+        cost_value: row.cost_value,
+        realized_pnl: row.realized_pnl,
+        return_abs: returnAbs,
+        return_pct: returnAbs != null && row.cost_value ? (returnAbs / row.cost_value) * 100 : null,
+      };
+    })
+    .sort((a, b) => a.symbol.localeCompare(b.symbol));
+}
+
 // The past trading days (YYYY-MM-DD, strictly before today) for which we have
 // candle data across the given symbols, within [start, today). This is the
 // spine the value series is plotted on.
@@ -368,6 +427,7 @@ module.exports = {
   getCurrentPrices,
   pricedHoldings,
   summarize,
+  mergeHoldingsByTicker,
   accountSeries,
   combinedSeries,
   invalidateAccountValueCache,

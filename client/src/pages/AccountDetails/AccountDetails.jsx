@@ -1,27 +1,26 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
-import { ArrowLeft, Settings } from 'lucide-react';
+import { Link, useParams, useNavigate } from 'react-router-dom';
+import { ArrowLeft, Settings, Eye, EyeOff } from 'lucide-react';
 import PageLayout from '../../components/layouts/PageLayout/PageLayout';
-import ValueChart from '../../components/ui/ValueChart/ValueChart';
-import ResolutionSwitcher from '../../components/ui/ResolutionSwitcher/ResolutionSwitcher';
+import DonutChart from '../../components/ui/DonutChart/DonutChart';
 import AccountModal from '../../components/ui/AccountModal/AccountModal';
-import { fetchAccountDetails, fetchAccountHistory } from '../../lib/api/portfolio';
+import { fetchAccountDetails, fetchAccountRealized } from '../../lib/api/portfolio';
 import { useSnackbar } from '../../context/SnackbarContext';
 import { accountLabel } from '../../context/AccountContext';
 import {
-  RANGES,
-  rangeSubtitle,
   formatMoney,
   formatSignedMoney,
   formatPercent,
   formatQty,
-  adjustedSeries,
-  seriesChange,
   changeClass,
+  allocationSlices,
+  allocationTotal,
+  unpricedCount,
+  currentMonthUTC,
 } from '../Portfolio/portfolioFormat';
 import './AccountDetails.css';
 
-function HoldingsTable({ holdings, totalValue, navigate }) {
+function HoldingsTable({ holdings, totalValue, navigate, secret }) {
   if (!holdings.length) {
     return <p className="account-details__empty">No open positions in this account.</p>;
   }
@@ -58,15 +57,15 @@ function HoldingsTable({ holdings, totalValue, navigate }) {
                 <td>{h.currency || '—'}</td>
                 <td className="num">{allocation != null ? `${allocation.toFixed(2)}%` : '—'}</td>
                 <td className="num">{formatQty(h.quantity)}</td>
-                <td className="num">{h.price != null ? formatMoney(h.price) : '—'}</td>
+                <td className="num">{h.price != null ? secret(formatMoney(h.price)) : '—'}</td>
                 <td className="num account-details__strong">
-                  {h.market_value != null ? formatMoney(h.market_value) : '—'}
+                  {h.market_value != null ? secret(formatMoney(h.market_value)) : '—'}
                 </td>
                 <td className="num">
                   {h.return_abs != null ? (
                     <div className="account-details__return">
                       <span className={`account-details__return-abs account-details__return-abs--${changeClass(h.return_abs)}`}>
-                        {formatSignedMoney(h.return_abs)}
+                        {secret(formatSignedMoney(h.return_abs))}
                       </span>
                       {h.return_pct != null && (
                         <span className={`account-details__badge account-details__badge--${changeClass(h.return_abs)}`}>
@@ -96,10 +95,12 @@ function AccountDetails() {
   const [detailsLoading, setDetailsLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
+  const [hidden, setHidden] = useState(false);
 
-  const [range, setRange] = useState('YTD');
-  const [series, setSeries] = useState([]);
-  const [historyLoading, setHistoryLoading] = useState(true);
+  // See Portfolio.jsx — only the headline figures are left here, so the live
+  // year is fetched once and never paged.
+  const [realized, setRealized] = useState(null);
+  const [realizedLoading, setRealizedLoading] = useState(true);
 
   const reportError = useCallback(
     (err) => showSnackbar({ message: err?.message || 'Something went wrong', variant: 'error' }),
@@ -124,24 +125,36 @@ function AccountDetails() {
 
   useEffect(() => {
     let cancelled = false;
-    setHistoryLoading(true);
-    fetchAccountHistory(id, range.toLowerCase())
-      .then((data) => !cancelled && setSeries(data.series))
+    setRealizedLoading(true);
+    fetchAccountRealized(id)
+      .then((data) => !cancelled && setRealized(data))
       .catch((err) => {
         if (cancelled) return;
-        setSeries([]);
+        setRealized(null);
         if (err?.status !== 404) reportError(err);
       })
-      .finally(() => !cancelled && setHistoryLoading(false));
+      .finally(() => !cancelled && setRealizedLoading(false));
     return () => { cancelled = true; };
-  }, [id, range, reportError]);
+  }, [id, reportError]);
 
   const account = details?.account;
   const summary = details?.summary;
-  const holdings = details?.holdings ?? [];
-  // Deposit-adjusted so buys aren't read as gains (see adjustedSeries).
-  const chartSeries = useMemo(() => adjustedSeries(series), [series]);
-  const change = seriesChange(chartSeries);
+  // Memoised on the raw field: a `?? []` fallback would be a fresh array every
+  // render and defeat the memo.
+  const rawHoldings = details?.holdings;
+  const slices = useMemo(() => allocationSlices(rawHoldings), [rawHoldings]);
+  const allocated = useMemo(() => allocationTotal(rawHoldings), [rawHoldings]);
+  const holdings = rawHoldings ?? [];
+  const unpriced = unpricedCount(holdings);
+
+  // Matches the Portfolio page: money and returns hide, allocation percentages
+  // don't — they're a ratio of the account to itself and leak nothing.
+  const secret = (node) => (hidden ? '••••••' : node);
+
+  const monthRealized = realized?.by_month?.find((m) => m.month === currentMonthUTC())?.realized;
+  const mixedCurrency =
+    (realized?.currencies?.length ?? 0) > 1 ||
+    new Set(holdings.map((h) => h.currency).filter(Boolean)).size > 1;
 
   return (
     <PageLayout>
@@ -186,22 +199,97 @@ function AccountDetails() {
                   </button>
                 )}
               </div>
-              <span className="account-details__value">
-                {detailsLoading ? '—' : formatMoney(summary?.value ?? 0)}
-              </span>
-              {!detailsLoading && change && (
-                <div className={`account-details__change account-details__change--${changeClass(change.abs)}`}>
-                  {`${formatSignedMoney(change.abs)} (${formatPercent(change.pct)}) ${rangeSubtitle(range)}`}
+              <div className="account-details__value-row">
+                <span className="account-details__value">
+                  {detailsLoading ? '—' : secret(formatMoney(summary?.value ?? 0))}
+                </span>
+                <button
+                  type="button"
+                  className="account-details__eye"
+                  onClick={() => setHidden((h) => !h)}
+                  aria-label={hidden ? 'Show balance' : 'Hide balance'}
+                >
+                  {hidden ? <Eye size={18} /> : <EyeOff size={18} />}
+                </button>
+              </div>
+              {!detailsLoading && summary?.return_abs != null && (
+                <div className={`account-details__change account-details__change--${changeClass(summary.return_abs)}`}>
+                  {hidden
+                    ? '••••••'
+                    : `${formatSignedMoney(summary.return_abs)}${
+                        summary.return_pct != null ? ` (${formatPercent(summary.return_pct)})` : ''
+                      } all time`}
                 </div>
               )}
             </header>
 
-            <section className="account-details__chart-card">
-              <ValueChart series={chartSeries} loading={historyLoading} />
-              <div className="account-details__ranges">
-                <ResolutionSwitcher resolution={range} onChange={setRange} options={RANGES} />
-              </div>
-            </section>
+            <div className="account-details__top">
+              <section className="account-details__stats">
+                <div className="account-details__stat">
+                  <span className="account-details__stat-label">Realized this month</span>
+                  <span
+                    className={`account-details__stat-value account-details__stat-value--${changeClass(
+                      monthRealized,
+                    )}`}
+                  >
+                    {realizedLoading || !realized
+                      ? '—'
+                      : secret(formatSignedMoney(monthRealized ?? 0))}
+                  </span>
+                </div>
+                <div className="account-details__stat">
+                  <span className="account-details__stat-label">Realized gains YTD</span>
+                  <span
+                    className={`account-details__stat-value account-details__stat-value--${changeClass(
+                      realized?.realized,
+                    )}`}
+                  >
+                    {realizedLoading || !realized
+                      ? '—'
+                      : secret(formatSignedMoney(realized.realized))}
+                  </span>
+                </div>
+                <div className="account-details__stat">
+                  <span className="account-details__stat-label">Unrealized gains</span>
+                  <span
+                    className={`account-details__stat-value account-details__stat-value--${changeClass(
+                      summary?.return_abs,
+                    )}`}
+                  >
+                    {secret(formatSignedMoney(summary?.return_abs))}
+                  </span>
+                </div>
+                <Link
+                  className="account-details__stats-link"
+                  to={`/portfolio/insights?account=${id}`}
+                >
+                  Performance insights →
+                </Link>
+              </section>
+
+              <section className="account-details__allocation-card">
+                <h2 className="account-details__section-title">Allocation</h2>
+                <DonutChart
+                  slices={slices}
+                  centerValue={secret(formatMoney(allocated))}
+                  centerCaption="Allocated"
+                  formatValue={(v) => (hidden ? '••••' : formatMoney(v))}
+                  onSelect={(symbol) => navigate(`/symbol/${encodeURIComponent(symbol)}`)}
+                  loading={detailsLoading}
+                  emptyLabel="No open positions"
+                />
+                {unpriced > 0 && (
+                  <p className="account-details__note">
+                    {unpriced} holding{unpriced === 1 ? '' : 's'} excluded — no price available.
+                  </p>
+                )}
+                {mixedCurrency && (
+                  <p className="account-details__note">
+                    Totals are summed across currencies without conversion.
+                  </p>
+                )}
+              </section>
+            </div>
 
             <section className="account-details__holdings">
               <h2 className="account-details__section-title">Holdings</h2>
@@ -212,6 +300,7 @@ function AccountDetails() {
                   holdings={holdings}
                   totalValue={summary?.value ?? 0}
                   navigate={navigate}
+                  secret={secret}
                 />
               )}
             </section>

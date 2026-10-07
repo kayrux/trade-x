@@ -57,15 +57,93 @@
 .portfolio__change--down { color: var(--color-neg); }
 .portfolio__change--flat { color: var(--color-text-muted); }
 
-/* Chart ------------------------------------------------------------------- */
-.portfolio__chart-card {
+/* Stats + allocation ------------------------------------------------------ */
+/* Side by side: the donut has width to spare and the figures don't need a full
+   row to themselves. The two cards stretch to a shared height so the stats panel
+   squares up with the allocation card beside it. */
+.portfolio__top {
+  display: grid;
+  grid-template-columns: minmax(0, 280px) minmax(0, 1fr);
+  align-items: stretch;
+  gap: 1rem;
   margin-bottom: 2rem;
 }
 
-.portfolio__ranges {
+/* start, not space-between: the card stretches to the allocation card's height,
+   and spreading the figures over it leaves gaps wider than the figures. */
+.portfolio__stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  align-content: start;
+  gap: 14px 24px;
+  padding: 1rem 1.25rem;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+}
+
+.portfolio__stat {
   display: flex;
-  justify-content: flex-start;
-  margin-top: 0.5rem;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.portfolio__stat-label {
+  font-size: 0.65rem;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: var(--color-text-muted);
+}
+
+.portfolio__stat-value {
+  font-size: 1.15rem;
+  font-weight: 700;
+}
+
+.portfolio__stat-value--up { color: var(--color-pos); }
+.portfolio__stat-value--down { color: var(--color-neg); }
+.portfolio__stat-value--flat { color: var(--color-text-primary); }
+
+.portfolio__allocation-card {
+  padding: 20px 24px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+}
+
+/* Below this the donut plus its legend no longer fits beside the figures. */
+@media (max-width: 880px) {
+  .portfolio__top {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.portfolio__allocation-card .portfolio__section-title {
+  margin-bottom: 1rem;
+}
+
+.portfolio__note {
+  margin: 0.9rem 0 0;
+  font-size: 0.78rem;
+  color: var(--color-text-muted);
+}
+
+.portfolio__link {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--color-accent);
+  text-decoration: none;
+}
+
+.portfolio__link:hover {
+  text-decoration: underline;
+}
+
+/* Spans the stat grid so it reads as a footer to the figures above it rather
+   than a fourth, empty stat. */
+.portfolio__stats-link {
+  grid-column: 1 / -1;
+  margin-top: 0.25rem;
 }
 
 /* Accounts ---------------------------------------------------------------- */

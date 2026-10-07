@@ -1,22 +1,21 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { Eye, EyeOff, ChevronRight, Landmark, Wallet, Plus } from 'lucide-react';
 import PageLayout from '../../components/layouts/PageLayout/PageLayout';
-import ValueChart from '../../components/ui/ValueChart/ValueChart';
-import ResolutionSwitcher from '../../components/ui/ResolutionSwitcher/ResolutionSwitcher';
+import DonutChart from '../../components/ui/DonutChart/DonutChart';
 import AccountModal from '../../components/ui/AccountModal/AccountModal';
-import { fetchPortfolioSummary, fetchPortfolioHistory } from '../../lib/api/portfolio';
+import { fetchPortfolioSummary, fetchPortfolioRealized } from '../../lib/api/portfolio';
 import { useSnackbar } from '../../context/SnackbarContext';
 import { accountLabel } from '../../context/AccountContext';
 import {
-  RANGES,
-  rangeSubtitle,
   formatMoney,
   formatSignedMoney,
   formatPercent,
-  adjustedSeries,
-  seriesChange,
   changeClass,
+  allocationSlices,
+  allocationTotal,
+  unpricedCount,
+  currentMonthUTC,
 } from './portfolioFormat';
 import './Portfolio.css';
 
@@ -27,9 +26,11 @@ function Portfolio() {
   const [summary, setSummary] = useState(null);
   const [summaryLoading, setSummaryLoading] = useState(true);
 
-  const [range, setRange] = useState('YTD');
-  const [series, setSeries] = useState([]);
-  const [historyLoading, setHistoryLoading] = useState(true);
+  // Only the two headline figures live here now — the calendar and the per-symbol
+  // table moved to Performance Insights — so this page never leaves the live
+  // year and fetches it once.
+  const [realized, setRealized] = useState(null);
+  const [realizedLoading, setRealizedLoading] = useState(true);
 
   const [hidden, setHidden] = useState(false);
   const [showNewAccount, setShowNewAccount] = useState(false);
@@ -53,25 +54,38 @@ function Portfolio() {
 
   useEffect(() => {
     let cancelled = false;
-    setHistoryLoading(true);
-    fetchPortfolioHistory(range.toLowerCase())
-      .then((data) => !cancelled && setSeries(data.series))
+    setRealizedLoading(true);
+    fetchPortfolioRealized()
+      .then((data) => !cancelled && setRealized(data))
       .catch((err) => {
         if (cancelled) return;
-        setSeries([]);
+        setRealized(null);
         reportError(err);
       })
-      .finally(() => !cancelled && setHistoryLoading(false));
+      .finally(() => !cancelled && setRealizedLoading(false));
     return () => { cancelled = true; };
-  }, [range, reportError]);
+  }, [reportError]);
 
   const accounts = summary?.accounts ?? [];
   const totalValue = summary?.total_value ?? 0;
-  // Deposit-adjusted: contributions are treated as capital present from the
-  // start, so a buy isn't read as a gain. The line still ends at current value.
-  const chartSeries = useMemo(() => adjustedSeries(series), [series]);
-  const change = seriesChange(chartSeries);
+
+  // Memoised on the raw field: a `?? []` fallback would be a fresh array every
+  // render and defeat the memo.
+  const rawHoldings = summary?.holdings;
+  const slices = useMemo(() => allocationSlices(rawHoldings), [rawHoldings]);
+  const allocated = useMemo(() => allocationTotal(rawHoldings), [rawHoldings]);
+  const holdings = rawHoldings ?? [];
+  const unpriced = unpricedCount(holdings);
+
   const secret = (node) => (hidden ? '••••••' : node);
+  const hasAccounts = !summaryLoading && accounts.length > 0;
+  // Totals mix currencies without converting, so only say so when more than one
+  // is actually in play.
+  const mixedCurrency =
+    (realized?.currencies?.length ?? 0) > 1 ||
+    new Set(holdings.map((h) => h.currency).filter(Boolean)).size > 1;
+
+  const monthRealized = realized?.by_month?.find((m) => m.month === currentMonthUTC())?.realized;
 
   return (
     <PageLayout>
@@ -100,26 +114,94 @@ function Portfolio() {
               {hidden ? <Eye size={18} /> : <EyeOff size={18} />}
             </button>
           </div>
-          {!summaryLoading && change && (
-            <div className={`portfolio__change portfolio__change--${changeClass(change.abs)}`}>
+          {!summaryLoading && summary?.return_abs != null && (
+            <div className={`portfolio__change portfolio__change--${changeClass(summary.return_abs)}`}>
               {hidden
                 ? '••••••'
-                : `${formatSignedMoney(change.abs)} (${formatPercent(change.pct)}) ${rangeSubtitle(range)}`}
+                : `${formatSignedMoney(summary.return_abs)}${
+                    summary.return_pct != null ? ` (${formatPercent(summary.return_pct)})` : ''
+                  } all time`}
             </div>
           )}
         </header>
 
-        <section className="portfolio__chart-card">
-          <ValueChart series={chartSeries} loading={historyLoading} />
-          <div className="portfolio__ranges">
-            <ResolutionSwitcher resolution={range} onChange={setRange} options={RANGES} />
-          </div>
-        </section>
+        {hasAccounts && (
+          <>
+            <div className="portfolio__top">
+              <section className="portfolio__stats">
+                <div className="portfolio__stat">
+                  <span className="portfolio__stat-label">Realized this month</span>
+                  <span
+                    className={`portfolio__stat-value portfolio__stat-value--${changeClass(
+                      monthRealized,
+                    )}`}
+                  >
+                    {realizedLoading || !realized
+                      ? '—'
+                      : secret(formatSignedMoney(monthRealized ?? 0))}
+                  </span>
+                </div>
+                <div className="portfolio__stat">
+                  <span className="portfolio__stat-label">Realized gains YTD</span>
+                  <span
+                    className={`portfolio__stat-value portfolio__stat-value--${changeClass(
+                      realized?.realized,
+                    )}`}
+                  >
+                    {realizedLoading || !realized
+                      ? '—'
+                      : secret(formatSignedMoney(realized.realized))}
+                  </span>
+                </div>
+                <div className="portfolio__stat">
+                  <span className="portfolio__stat-label">Unrealized gains</span>
+                  <span
+                    className={`portfolio__stat-value portfolio__stat-value--${changeClass(
+                      summary?.return_abs,
+                    )}`}
+                  >
+                    {secret(formatSignedMoney(summary?.return_abs))}
+                  </span>
+                </div>
+                <Link className="portfolio__link portfolio__stats-link" to="/portfolio/insights">
+                  Performance insights →
+                </Link>
+              </section>
+
+              <section className="portfolio__allocation-card">
+                <h2 className="portfolio__section-title">Allocation</h2>
+                <DonutChart
+                  slices={slices}
+                  centerValue={secret(formatMoney(allocated))}
+                  centerCaption="Allocated"
+                  formatValue={(v) => (hidden ? '••••' : formatMoney(v))}
+                  onSelect={(symbol) => navigate(`/symbol/${encodeURIComponent(symbol)}`)}
+                  loading={summaryLoading}
+                  emptyLabel="No open positions"
+                />
+                {/* The donut's total can sit below the headline value when a
+                    symbol has no price; say so rather than letting a position
+                    quietly vanish from the allocation. */}
+                {unpriced > 0 && (
+                  <p className="portfolio__note">
+                    {unpriced} holding{unpriced === 1 ? '' : 's'} excluded — no price available.
+                  </p>
+                )}
+                {mixedCurrency && (
+                  <p className="portfolio__note">
+                    Totals are summed across currencies without conversion.
+                  </p>
+                )}
+              </section>
+            </div>
+
+          </>
+        )}
 
         <section className="portfolio__accounts">
           <div className="portfolio__section-header">
-            <h2 className="portfolio__section-title">Investing</h2>
-            {!summaryLoading && accounts.length > 0 && (
+            <h2 className="portfolio__section-title">Accounts</h2>
+            {hasAccounts && (
               <button
                 type="button"
                 className="portfolio__new-account"

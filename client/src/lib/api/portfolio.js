@@ -5,7 +5,8 @@ import { authFetch, throwFromResponse } from './auth';
 // these go through authFetch. Values are already summed server-side; the client
 // only formats them.
 
-// { total_value, cost_basis, return_abs, return_pct, accounts: [...] }
+// { total_value, cost_basis, return_abs, return_pct, accounts: [...],
+//   holdings: [...] } — holdings is one row per ticker, merged across accounts
 export async function fetchPortfolioSummary() {
   const res = await authFetch(`${API_BASE_URL}/portfolio/summary`);
   if (!res.ok) await throwFromResponse(res, 'Could not load portfolio');
@@ -17,6 +18,17 @@ export async function fetchPortfolioHistory(range) {
   const params = new URLSearchParams({ range });
   const res = await authFetch(`${API_BASE_URL}/portfolio/history?${params}`);
   if (!res.ok) await throwFromResponse(res, 'Could not load portfolio history');
+  return res.json();
+}
+
+// { year, years, realized, ytd_realized, lifetime_realized, currencies,
+//   by_symbol, by_day, by_month, by_year } across all accounts. Omitting year
+//   means the current one. by_day/by_month cover the selected year; by_year
+//   covers every year, so the All-time calendar needs no second request.
+export async function fetchPortfolioRealized(year) {
+  const query = year != null ? `?${new URLSearchParams({ year })}` : '';
+  const res = await authFetch(`${API_BASE_URL}/portfolio/realized${query}`);
+  if (!res.ok) await throwFromResponse(res, 'Could not load realized gains');
   return res.json();
 }
 
@@ -42,5 +54,14 @@ export async function fetchAccountHistory(accountId, range) {
   const res = await authFetch(`${API_BASE_URL}/portfolio/accounts/${accountId}/history?${params}`);
   if (res.status === 404) throw notFound('Account not found');
   if (!res.ok) await throwFromResponse(res, 'Could not load account history');
+  return res.json();
+}
+
+// Same shape as fetchPortfolioRealized, scoped to one account.
+export async function fetchAccountRealized(accountId, year) {
+  const query = year != null ? `?${new URLSearchParams({ year })}` : '';
+  const res = await authFetch(`${API_BASE_URL}/portfolio/accounts/${accountId}/realized${query}`);
+  if (res.status === 404) throw notFound('Account not found');
+  if (!res.ok) await throwFromResponse(res, 'Could not load realized gains');
   return res.json();
 }

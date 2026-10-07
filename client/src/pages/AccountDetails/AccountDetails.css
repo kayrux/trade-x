@@ -73,6 +73,30 @@
   background: var(--color-surface-hover);
 }
 
+.account-details__value-row {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.account-details__eye {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.25rem;
+  border: none;
+  background: transparent;
+  color: var(--color-text-muted);
+  cursor: pointer;
+  border-radius: 6px;
+  transition: color 0.15s ease, background 0.15s ease;
+}
+
+.account-details__eye:hover {
+  color: var(--color-text-primary);
+  background: var(--color-surface-hover);
+}
+
 .account-details__value {
   display: block;
   font-size: 2.25rem;
@@ -91,14 +115,85 @@
 .account-details__change--down { color: var(--color-neg); }
 .account-details__change--flat { color: var(--color-text-muted); }
 
-/* Chart ------------------------------------------------------------------- */
-.account-details__chart-card {
+/* Stats + allocation ------------------------------------------------------ */
+/* Side by side, matching the Portfolio page. */
+.account-details__top {
+  display: grid;
+  grid-template-columns: minmax(0, 280px) minmax(0, 1fr);
+  align-items: stretch;
+  gap: 1rem;
   margin-bottom: 2rem;
 }
 
-.account-details__ranges {
+.account-details__stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  align-content: start;
+  gap: 14px 24px;
+  padding: 1rem 1.25rem;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+}
+
+.account-details__stat {
   display: flex;
-  margin-top: 0.5rem;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.account-details__stat-label {
+  font-size: 0.65rem;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: var(--color-text-muted);
+}
+
+.account-details__stat-value {
+  font-size: 1.15rem;
+  font-weight: 700;
+}
+
+.account-details__stat-value--up { color: var(--color-pos); }
+.account-details__stat-value--down { color: var(--color-neg); }
+.account-details__stat-value--flat { color: var(--color-text-primary); }
+
+.account-details__allocation-card {
+  padding: 20px 24px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+}
+
+@media (max-width: 880px) {
+  .account-details__top {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.account-details__allocation-card .account-details__section-title {
+  margin-bottom: 1rem;
+}
+
+.account-details__note {
+  margin: 0.9rem 0 0;
+  font-size: 0.78rem;
+  color: var(--color-text-muted);
+}
+
+/* Spans the stat grid so it reads as a footer to the figures above it rather
+   than a fourth, empty stat. */
+.account-details__stats-link {
+  grid-column: 1 / -1;
+  margin-top: 0.25rem;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--color-accent);
+  text-decoration: none;
+}
+
+.account-details__stats-link:hover {
+  text-decoration: underline;
 }
 
 /* Holdings ---------------------------------------------------------------- */

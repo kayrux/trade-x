@@ -15,6 +15,7 @@ import Login from './pages/Auth/Login';
 import Register from './pages/Auth/Register';
 import Account from './pages/Account/Account';
 import Portfolio from './pages/Portfolio/Portfolio';
+import PerformanceInsights from './pages/PerformanceInsights/PerformanceInsights';
 import AccountDetails from './pages/AccountDetails/AccountDetails';
 import './App.css';
 
@@ -58,6 +59,14 @@ function App() {
                       element={
                         <RequireAuth>
                           <Portfolio />
+                        </RequireAuth>
+                      }
+                    />
+                    <Route
+                      path="/portfolio/insights"
+                      element={
+                        <RequireAuth>
+                          <PerformanceInsights />
                         </RequireAuth>
                       }
                     />
