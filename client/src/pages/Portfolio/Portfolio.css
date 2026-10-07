@@ -47,62 +47,53 @@
   background: var(--color-surface-hover);
 }
 
-.portfolio__change {
-  margin-top: 0.35rem;
-  font-size: 0.95rem;
+/* The all-time P&L is also the way into Performance Insights, so it reads as a
+   pressable chip rather than a plain figure — but kept quiet enough that it
+   doesn't compete with the balance above it. */
+.portfolio__pnl {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin-top: 0.5rem;
+  padding: 0.3rem 0.6rem;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  background: var(--color-surface);
+  font-size: 0.9rem;
   font-weight: 600;
+  text-decoration: none;
+  color: var(--color-text-muted);
+  transition: background 0.15s ease, border-color 0.15s ease;
 }
 
-.portfolio__change--up { color: var(--color-pos); }
-.portfolio__change--down { color: var(--color-neg); }
-.portfolio__change--flat { color: var(--color-text-muted); }
+.portfolio__pnl:hover {
+  background: var(--color-surface-hover);
+  border-color: var(--color-surface-active);
+}
 
-/* Stats + allocation ------------------------------------------------------ */
-/* Side by side: the donut has width to spare and the figures don't need a full
-   row to themselves. The two cards stretch to a shared height so the stats panel
-   squares up with the allocation card beside it. */
+.portfolio__pnl--up .portfolio__pnl-figure { color: var(--color-pos); }
+.portfolio__pnl--down .portfolio__pnl-figure { color: var(--color-neg); }
+.portfolio__pnl--flat .portfolio__pnl-figure { color: var(--color-text-primary); }
+
+.portfolio__pnl-arrow {
+  flex: 0 0 auto;
+  transition: transform 0.15s ease;
+}
+
+.portfolio__pnl:hover .portfolio__pnl-arrow {
+  transform: translateX(2px);
+}
+
+/* Allocation + holdings --------------------------------------------------- */
+/* The donut takes the width; the holdings list rides beside it as a rail and
+   stretches to the donut's height so the two cards square up. */
 .portfolio__top {
   display: grid;
-  grid-template-columns: minmax(0, 280px) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 360px);
   align-items: stretch;
   gap: 1rem;
   margin-bottom: 2rem;
 }
-
-/* start, not space-between: the card stretches to the allocation card's height,
-   and spreading the figures over it leaves gaps wider than the figures. */
-.portfolio__stats {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-  align-content: start;
-  gap: 14px 24px;
-  padding: 1rem 1.25rem;
-  background: var(--color-surface);
-  border: 1px solid var(--color-border);
-  border-radius: 12px;
-}
-
-.portfolio__stat {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-}
-
-.portfolio__stat-label {
-  font-size: 0.65rem;
-  text-transform: uppercase;
-  letter-spacing: 0.07em;
-  color: var(--color-text-muted);
-}
-
-.portfolio__stat-value {
-  font-size: 1.15rem;
-  font-weight: 700;
-}
-
-.portfolio__stat-value--up { color: var(--color-pos); }
-.portfolio__stat-value--down { color: var(--color-neg); }
-.portfolio__stat-value--flat { color: var(--color-text-primary); }
 
 .portfolio__allocation-card {
   padding: 20px 24px;
@@ -111,10 +102,124 @@
   border-radius: 12px;
 }
 
-/* Below this the donut plus its legend no longer fits beside the figures. */
+/* The grid row is sized by the allocation card, never by this one: the contents
+   are taken out of flow so a long holdings list adds no intrinsic height, and
+   the card is then stretched to the row and scrolled from the inside. Capping
+   with a fixed max-height instead would need a magic number the donut's legend
+   would outgrow. */
+.portfolio__holdings-card {
+  position: relative;
+  padding: 20px 0 20px 20px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+}
+
+.portfolio__holdings-inner {
+  position: absolute;
+  inset: 20px 0 20px 20px;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.portfolio__holdings-card .portfolio__section-title {
+  padding-right: 20px;
+  margin-bottom: 0.5rem;
+}
+
+.portfolio__holdings-list {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 0 8px 0 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.portfolio__holding {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  width: 100%;
+  padding: 0.55rem 0.6rem;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.portfolio__holding:hover {
+  background: var(--color-surface-hover);
+}
+
+.portfolio__holding-name,
+.portfolio__holding-figures {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.portfolio__holding-figures {
+  align-items: flex-end;
+  flex: 0 0 auto;
+}
+
+.portfolio__holding-ticker {
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: var(--color-text-primary);
+}
+
+.portfolio__holding-qty {
+  font-size: 0.75rem;
+  color: var(--color-text-muted);
+}
+
+.portfolio__holding-value {
+  font-size: 0.9rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-primary);
+}
+
+.portfolio__holding-return {
+  font-size: 0.75rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.portfolio__holding-return--up { color: var(--color-pos); }
+.portfolio__holding-return--down { color: var(--color-neg); }
+.portfolio__holding-return--flat { color: var(--color-text-muted); }
+
+.portfolio__holdings-empty {
+  margin: 0;
+  padding-right: 20px;
+  font-size: 0.85rem;
+  color: var(--color-text-muted);
+}
+
+/* Below this the donut plus its legend no longer fits beside the rail. */
 @media (max-width: 880px) {
   .portfolio__top {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* Stacked, there's no donut to match height with, so put the list back in
+     flow and let it run to its full length. */
+  .portfolio__holdings-inner {
+    position: static;
+    inset: auto;
+  }
+
+  .portfolio__holdings-list {
+    overflow-y: visible;
   }
 }
 
@@ -128,23 +233,6 @@
   color: var(--color-text-muted);
 }
 
-.portfolio__link {
-  font-size: 0.82rem;
-  font-weight: 600;
-  color: var(--color-accent);
-  text-decoration: none;
-}
-
-.portfolio__link:hover {
-  text-decoration: underline;
-}
-
-/* Spans the stat grid so it reads as a footer to the figures above it rather
-   than a fourth, empty stat. */
-.portfolio__stats-link {
-  grid-column: 1 / -1;
-  margin-top: 0.25rem;
-}
 
 /* Accounts ---------------------------------------------------------------- */
 .portfolio__section-header {

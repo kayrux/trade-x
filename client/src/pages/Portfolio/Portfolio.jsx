@@ -1,21 +1,21 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Eye, EyeOff, ChevronRight, Landmark, Wallet, Plus } from 'lucide-react';
+import { Eye, EyeOff, ArrowRight, ChevronRight, Landmark, Wallet, Plus } from 'lucide-react';
 import PageLayout from '../../components/layouts/PageLayout/PageLayout';
 import DonutChart from '../../components/ui/DonutChart/DonutChart';
 import AccountModal from '../../components/ui/AccountModal/AccountModal';
-import { fetchPortfolioSummary, fetchPortfolioRealized } from '../../lib/api/portfolio';
+import { fetchPortfolioSummary } from '../../lib/api/portfolio';
 import { useSnackbar } from '../../context/SnackbarContext';
 import { accountLabel } from '../../context/AccountContext';
 import {
   formatMoney,
   formatSignedMoney,
   formatPercent,
+  formatQty,
   changeClass,
   allocationSlices,
   allocationTotal,
   unpricedCount,
-  currentMonthUTC,
 } from './portfolioFormat';
 import './Portfolio.css';
 
@@ -25,12 +25,6 @@ function Portfolio() {
 
   const [summary, setSummary] = useState(null);
   const [summaryLoading, setSummaryLoading] = useState(true);
-
-  // Only the two headline figures live here now — the calendar and the per-symbol
-  // table moved to Performance Insights — so this page never leaves the live
-  // year and fetches it once.
-  const [realized, setRealized] = useState(null);
-  const [realizedLoading, setRealizedLoading] = useState(true);
 
   const [hidden, setHidden] = useState(false);
   const [showNewAccount, setShowNewAccount] = useState(false);
@@ -52,20 +46,6 @@ function Portfolio() {
     loadSummary();
   }, [loadSummary]);
 
-  useEffect(() => {
-    let cancelled = false;
-    setRealizedLoading(true);
-    fetchPortfolioRealized()
-      .then((data) => !cancelled && setRealized(data))
-      .catch((err) => {
-        if (cancelled) return;
-        setRealized(null);
-        reportError(err);
-      })
-      .finally(() => !cancelled && setRealizedLoading(false));
-    return () => { cancelled = true; };
-  }, [reportError]);
-
   const accounts = summary?.accounts ?? [];
   const totalValue = summary?.total_value ?? 0;
 
@@ -76,16 +56,17 @@ function Portfolio() {
   const allocated = useMemo(() => allocationTotal(rawHoldings), [rawHoldings]);
   const holdings = rawHoldings ?? [];
   const unpriced = unpricedCount(holdings);
+  // Biggest position first, so the list reads in the donut's slice order.
+  const rankedHoldings = useMemo(
+    () => [...(rawHoldings ?? [])].sort((a, b) => (b.market_value ?? 0) - (a.market_value ?? 0)),
+    [rawHoldings],
+  );
 
   const secret = (node) => (hidden ? '••••••' : node);
   const hasAccounts = !summaryLoading && accounts.length > 0;
   // Totals mix currencies without converting, so only say so when more than one
   // is actually in play.
-  const mixedCurrency =
-    (realized?.currencies?.length ?? 0) > 1 ||
-    new Set(holdings.map((h) => h.currency).filter(Boolean)).size > 1;
-
-  const monthRealized = realized?.by_month?.find((m) => m.month === currentMonthUTC())?.realized;
+  const mixedCurrency = new Set(holdings.map((h) => h.currency).filter(Boolean)).size > 1;
 
   return (
     <PageLayout>
@@ -114,60 +95,30 @@ function Portfolio() {
               {hidden ? <Eye size={18} /> : <EyeOff size={18} />}
             </button>
           </div>
-          {!summaryLoading && summary?.return_abs != null && (
-            <div className={`portfolio__change portfolio__change--${changeClass(summary.return_abs)}`}>
-              {hidden
-                ? '••••••'
-                : `${formatSignedMoney(summary.return_abs)}${
-                    summary.return_pct != null ? ` (${formatPercent(summary.return_pct)})` : ''
-                  } all time`}
-            </div>
+          {/* The P&L figure doubles as the way into Performance Insights, which
+              is where the rest of the P&L detail now lives. */}
+          {!summaryLoading && (
+            <Link
+              className={`portfolio__pnl portfolio__pnl--${changeClass(summary?.return_abs)}`}
+              to="/portfolio/insights"
+            >
+              <span className="portfolio__pnl-figure">
+                {summary?.return_abs == null
+                  ? 'Performance insights'
+                  : hidden
+                    ? '••••••'
+                    : `${formatSignedMoney(summary.return_abs)}${
+                        summary.return_pct != null ? ` (${formatPercent(summary.return_pct)})` : ''
+                      } all time`}
+              </span>
+              <ArrowRight size={15} className="portfolio__pnl-arrow" />
+            </Link>
           )}
         </header>
 
         {hasAccounts && (
           <>
             <div className="portfolio__top">
-              <section className="portfolio__stats">
-                <div className="portfolio__stat">
-                  <span className="portfolio__stat-label">Realized this month</span>
-                  <span
-                    className={`portfolio__stat-value portfolio__stat-value--${changeClass(
-                      monthRealized,
-                    )}`}
-                  >
-                    {realizedLoading || !realized
-                      ? '—'
-                      : secret(formatSignedMoney(monthRealized ?? 0))}
-                  </span>
-                </div>
-                <div className="portfolio__stat">
-                  <span className="portfolio__stat-label">Realized gains YTD</span>
-                  <span
-                    className={`portfolio__stat-value portfolio__stat-value--${changeClass(
-                      realized?.realized,
-                    )}`}
-                  >
-                    {realizedLoading || !realized
-                      ? '—'
-                      : secret(formatSignedMoney(realized.realized))}
-                  </span>
-                </div>
-                <div className="portfolio__stat">
-                  <span className="portfolio__stat-label">Unrealized gains</span>
-                  <span
-                    className={`portfolio__stat-value portfolio__stat-value--${changeClass(
-                      summary?.return_abs,
-                    )}`}
-                  >
-                    {secret(formatSignedMoney(summary?.return_abs))}
-                  </span>
-                </div>
-                <Link className="portfolio__link portfolio__stats-link" to="/portfolio/insights">
-                  Performance insights →
-                </Link>
-              </section>
-
               <section className="portfolio__allocation-card">
                 <h2 className="portfolio__section-title">Allocation</h2>
                 <DonutChart
@@ -193,8 +144,52 @@ function Portfolio() {
                   </p>
                 )}
               </section>
-            </div>
 
+              <section className="portfolio__holdings-card">
+                {/* Lifted out of flow so the list's length can't stretch the
+                    row — the allocation card sets the height and this scrolls
+                    inside it. See the stylesheet. */}
+                <div className="portfolio__holdings-inner">
+                  <h2 className="portfolio__section-title">Holdings</h2>
+                  {rankedHoldings.length === 0 ? (
+                    <p className="portfolio__holdings-empty">No open positions.</p>
+                  ) : (
+                    <ul className="portfolio__holdings-list">
+                      {rankedHoldings.map((h) => (
+                        <li key={h.symbol}>
+                          <button
+                            type="button"
+                            className="portfolio__holding"
+                            onClick={() => navigate(`/symbol/${encodeURIComponent(h.symbol)}`)}
+                          >
+                            <span className="portfolio__holding-name">
+                              <span className="portfolio__holding-ticker">{h.symbol}</span>
+                              <span className="portfolio__holding-qty">
+                                {formatQty(h.quantity)} share{h.quantity === 1 ? '' : 's'}
+                              </span>
+                            </span>
+                            <span className="portfolio__holding-figures">
+                              <span className="portfolio__holding-value">
+                                {h.market_value != null ? secret(formatMoney(h.market_value)) : '—'}
+                              </span>
+                              {h.return_pct != null && (
+                                <span
+                                  className={`portfolio__holding-return portfolio__holding-return--${changeClass(
+                                    h.return_abs,
+                                  )}`}
+                                >
+                                  {formatPercent(h.return_pct)}
+                                </span>
+                              )}
+                            </span>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              </section>
+            </div>
           </>
         )}
 
