@@ -41,4 +41,38 @@ async function refreshQuote(symbolId, ticker) {
   };
 }
 
-module.exports = { QUOTE_STALE_MS, isCommodity, refreshQuote };
+// Portfolio views hit several priced endpoints at once; dedupe concurrent refreshes.
+const inFlight = new Map();
+
+function refreshQuoteOnce(symbolId, ticker) {
+  if (!inFlight.has(symbolId)) {
+    inFlight.set(
+      symbolId,
+      refreshQuote(symbolId, ticker).finally(() => inFlight.delete(symbolId)),
+    );
+  }
+  return inFlight.get(symbolId);
+}
+
+// Finnhub allows 60 calls/min; a portfolio load must leave room for everything else.
+const MAX_REFRESH_PER_CALL = 30;
+
+// rows: { id, symbol, exchange, synced_at }. A failed refresh keeps the stored price.
+async function refreshStaleQuotes(rows, maxAgeMs = QUOTE_STALE_MS) {
+  const cutoff = Date.now() - maxAgeMs;
+  const stale = rows
+    .filter((r) => !isCommodity(r.id, r.exchange))
+    .filter((r) => !r.synced_at || new Date(r.synced_at).getTime() < cutoff)
+    .sort((a, b) => new Date(a.synced_at || 0) - new Date(b.synced_at || 0))
+    .slice(0, MAX_REFRESH_PER_CALL);
+
+  await Promise.all(
+    stale.map((r) =>
+      refreshQuoteOnce(r.id, r.symbol).catch((err) =>
+        console.error(`refreshQuote ${r.symbol} failed:`, err.message),
+      ),
+    ),
+  );
+}
+
+module.exports = { QUOTE_STALE_MS, isCommodity, refreshQuote, refreshStaleQuotes };

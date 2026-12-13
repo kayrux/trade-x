@@ -29,6 +29,15 @@
   color: var(--color-text-primary);
 }
 
+.portfolio__currency {
+  align-self: flex-end;
+  padding-bottom: 0.4rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  color: var(--color-text-muted);
+}
+
 .portfolio__eye {
   display: inline-flex;
   align-items: center;
@@ -165,9 +174,33 @@
   min-width: 0;
 }
 
+.portfolio__holding-name {
+  flex: 1 1 auto;
+}
+
+.portfolio__holding-prices,
 .portfolio__holding-figures {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
   align-items: flex-end;
   flex: 0 0 auto;
+}
+
+.portfolio__holding-figures {
+  min-width: 5.5rem;
+}
+
+.portfolio__holding-price {
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-primary);
+}
+
+.portfolio__holding-avg {
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-muted);
 }
 
 .portfolio__holding-ticker {

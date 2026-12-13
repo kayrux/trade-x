@@ -90,6 +90,7 @@ function SymbolHoldings({ symbol, refreshKey }) {
               <th className="num">Allocation</th>
               <th className="num">Qty</th>
               <th className="num">Avg price</th>
+              <th className="num">Price</th>
               <th className="num">Total value</th>
               <th className="num">All-time return</th>
             </tr>
@@ -109,6 +110,7 @@ function SymbolHoldings({ symbol, refreshKey }) {
                   <td className="num">{allocation != null ? `${allocation.toFixed(2)}%` : '—'}</td>
                   <td className="num">{qtyLabel(position.quantity)}</td>
                   <td className="num">{dollar(position.avg_cost)}</td>
+                  <td className="num">{dollar(position.price)}</td>
                   <td className="num symbol-holdings__strong">
                     {position.market_value != null ? dollar(position.market_value) : '—'}
                   </td>

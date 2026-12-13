@@ -1,4 +1,9 @@
 const pool = require('../db');
+const { refreshStaleQuotes } = require('./quotes');
+
+// Looser than the symbol page's 30s: every portfolio view re-prices every
+// holding, and reloads shouldn't each spend a Finnhub call per position.
+const HOLDING_QUOTE_STALE_MS = 60 * 1000;
 
 // Portfolio value history + live pricing.
 //
@@ -36,8 +41,8 @@ function rangeStart(range) {
 }
 
 // Current price per symbol_id: the stored live quote when present, else the most
-// recent daily candle close. A holding that's never been watchlisted may carry a
-// stale/absent symbol_quotes row, so the candle fallback keeps it priced.
+// recent daily candle close. The fallback covers a missing quote and Finnhub's
+// c = 0 for a ticker it doesn't quote.
 async function getCurrentPrices(symbolIds) {
   const prices = new Map();
   if (!symbolIds.length) return prices;
@@ -45,7 +50,7 @@ async function getCurrentPrices(symbolIds) {
   const { rows: quotes } = await pool.query(
     `SELECT symbol_id, last_price
        FROM symbol_quotes
-      WHERE symbol_id = ANY($1) AND last_price IS NOT NULL`,
+      WHERE symbol_id = ANY($1) AND last_price > 0`,
     [symbolIds],
   );
   for (const r of quotes) prices.set(r.symbol_id, Number(r.last_price));
@@ -66,17 +71,24 @@ async function getCurrentPrices(symbolIds) {
 
 // One account's open positions, priced at the current market. Returns rows the
 // holdings table renders directly. Closed positions (quantity 0) are excluded.
+// Refreshes stale quotes first: off-hours, nothing else writes an unwatched holding's price.
 async function pricedHoldings(accountId) {
   const { rows } = await pool.query(
-    `SELECT h.symbol_id, s.symbol, s.name, h.quantity, h.avg_cost,
-            h.realized_pnl, h.currency
+    `SELECT h.symbol_id, s.symbol, s.name, s.exchange, h.quantity, h.avg_cost,
+            h.realized_pnl, h.currency, q.synced_at
        FROM portfolio_holdings h
        JOIN symbols s ON s.id = h.symbol_id
+       LEFT JOIN symbol_quotes q ON q.symbol_id = h.symbol_id
       WHERE h.account_id = $1 AND h.quantity <> 0
       ORDER BY s.symbol`,
     [accountId],
   );
   if (!rows.length) return [];
+
+  await refreshStaleQuotes(
+    rows.map((r) => ({ id: r.symbol_id, symbol: r.symbol, exchange: r.exchange, synced_at: r.synced_at })),
+    HOLDING_QUOTE_STALE_MS,
+  );
 
   const prices = await getCurrentPrices(rows.map((r) => r.symbol_id));
 

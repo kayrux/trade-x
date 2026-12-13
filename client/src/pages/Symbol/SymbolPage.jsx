@@ -86,7 +86,7 @@ function SymbolPage() {
               )}
             </div>
             <SymbolDetail symbol={symbol} quote={quote} loading={loading} error={error} />
-            {user && <SymbolHoldings symbol={symbol} refreshKey={holdingsVersion} />}
+            {user && <SymbolHoldings symbol={symbol} refreshKey={`${holdingsVersion}:${quote?.last_price}`} />}
             {user && activeAccount && (
               <TradesActivity
                 symbol={symbol}

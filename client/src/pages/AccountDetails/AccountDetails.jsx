@@ -1,24 +1,38 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { Link, useParams, useNavigate } from 'react-router-dom';
-import { ArrowLeft, Settings, Eye, EyeOff } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Settings, Eye, EyeOff, Maximize2 } from 'lucide-react';
 import PageLayout from '../../components/layouts/PageLayout/PageLayout';
 import DonutChart from '../../components/ui/DonutChart/DonutChart';
 import AccountModal from '../../components/ui/AccountModal/AccountModal';
+import ActivityModal from './ActivityModal';
 import { fetchAccountDetails, fetchAccountRealized } from '../../lib/api/portfolio';
+import { fetchTrades } from '../../lib/api/trades';
 import { useSnackbar } from '../../context/SnackbarContext';
 import { accountLabel } from '../../context/AccountContext';
 import {
   formatMoney,
   formatSignedMoney,
-  formatPercent,
   formatQty,
   changeClass,
   allocationSlices,
   allocationTotal,
   unpricedCount,
-  currentMonthUTC,
+  currencyList,
 } from '../Portfolio/portfolioFormat';
 import './AccountDetails.css';
+
+// Local midnight, so the day can't shift back in a western timezone.
+function activityDate(tradedAt) {
+  const day = String(tradedAt).split('T')[0];
+  const date = new Date(`${day}T00:00:00`);
+  if (Number.isNaN(date.getTime())) return '—';
+  const sameYear = date.getFullYear() === new Date().getFullYear();
+  return date.toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    ...(sameYear ? {} : { year: 'numeric' }),
+  });
+}
 
 function HoldingsTable({ holdings, totalValue, navigate, secret }) {
   if (!holdings.length) {
@@ -33,6 +47,7 @@ function HoldingsTable({ holdings, totalValue, navigate, secret }) {
             <th>Currency</th>
             <th className="num">Allocation</th>
             <th className="num">Quantity</th>
+            <th className="num">Avg cost</th>
             <th className="num">Price</th>
             <th className="num">Total value</th>
             <th className="num">All-time return</th>
@@ -57,6 +72,7 @@ function HoldingsTable({ holdings, totalValue, navigate, secret }) {
                 <td>{h.currency || '—'}</td>
                 <td className="num">{allocation != null ? `${allocation.toFixed(2)}%` : '—'}</td>
                 <td className="num">{formatQty(h.quantity)}</td>
+                <td className="num">{h.avg_cost != null ? secret(formatMoney(h.avg_cost)) : '—'}</td>
                 <td className="num">{h.price != null ? secret(formatMoney(h.price)) : '—'}</td>
                 <td className="num account-details__strong">
                   {h.market_value != null ? secret(formatMoney(h.market_value)) : '—'}
@@ -95,12 +111,12 @@ function AccountDetails() {
   const [detailsLoading, setDetailsLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
+  const [showActivity, setShowActivity] = useState(false);
   const [hidden, setHidden] = useState(false);
 
-  // See Portfolio.jsx — only the headline figures are left here, so the live
-  // year is fetched once and never paged.
   const [realized, setRealized] = useState(null);
-  const [realizedLoading, setRealizedLoading] = useState(true);
+  const [trades, setTrades] = useState([]);
+  const [tradesLoading, setTradesLoading] = useState(true);
 
   const reportError = useCallback(
     (err) => showSnackbar({ message: err?.message || 'Something went wrong', variant: 'error' }),
@@ -125,15 +141,27 @@ function AccountDetails() {
 
   useEffect(() => {
     let cancelled = false;
-    setRealizedLoading(true);
     fetchAccountRealized(id)
       .then((data) => !cancelled && setRealized(data))
       .catch((err) => {
         if (cancelled) return;
         setRealized(null);
         if (err?.status !== 404) reportError(err);
+      });
+    return () => { cancelled = true; };
+  }, [id, reportError]);
+
+  useEffect(() => {
+    let cancelled = false;
+    setTradesLoading(true);
+    fetchTrades(id)
+      .then((data) => !cancelled && setTrades(data))
+      .catch((err) => {
+        if (cancelled) return;
+        setTrades([]);
+        if (err?.status !== 404) reportError(err);
       })
-      .finally(() => !cancelled && setRealizedLoading(false));
+      .finally(() => !cancelled && setTradesLoading(false));
     return () => { cancelled = true; };
   }, [id, reportError]);
 
@@ -151,10 +179,19 @@ function AccountDetails() {
   // don't — they're a ratio of the account to itself and leak nothing.
   const secret = (node) => (hidden ? '••••••' : node);
 
-  const monthRealized = realized?.by_month?.find((m) => m.month === currentMonthUTC())?.realized;
-  const mixedCurrency =
-    (realized?.currencies?.length ?? 0) > 1 ||
-    new Set(holdings.map((h) => h.currency).filter(Boolean)).size > 1;
+  // Realized gains may come from closed positions, so holdings alone miss currencies.
+  const currencies = currencyList(holdings.map((h) => h.currency), realized?.currencies);
+  const currency = currencies.length === 1 ? currencies[0] : null;
+  const mixedCurrency = currencies.length > 1;
+
+  // No percentage: uninvested cash isn't tracked, so any rate would overstate it.
+  const totalGains =
+    summary?.return_abs != null && realized?.lifetime_realized != null
+      ? Number(summary.return_abs) + Number(realized.lifetime_realized)
+      : null;
+
+  // API returns trades oldest-first.
+  const recentTrades = useMemo(() => [...trades].reverse(), [trades]);
 
   return (
     <PageLayout>
@@ -166,6 +203,14 @@ function AccountDetails() {
             setShowSettings(false);
             loadDetails();
           }}
+        />
+      )}
+      {showActivity && (
+        <ActivityModal
+          trades={recentTrades}
+          accountName={account ? accountLabel(account) : 'Account'}
+          onClose={() => setShowActivity(false)}
+          secret={secret}
         />
       )}
       <div className="account-details">
@@ -203,6 +248,9 @@ function AccountDetails() {
                 <span className="account-details__value">
                   {detailsLoading ? '—' : secret(formatMoney(summary?.value ?? 0))}
                 </span>
+                {!detailsLoading && currency && (
+                  <span className="account-details__currency">{currency}</span>
+                )}
                 <button
                   type="button"
                   className="account-details__eye"
@@ -212,61 +260,24 @@ function AccountDetails() {
                   {hidden ? <Eye size={18} /> : <EyeOff size={18} />}
                 </button>
               </div>
-              {!detailsLoading && summary?.return_abs != null && (
-                <div className={`account-details__change account-details__change--${changeClass(summary.return_abs)}`}>
-                  {hidden
-                    ? '••••••'
-                    : `${formatSignedMoney(summary.return_abs)}${
-                        summary.return_pct != null ? ` (${formatPercent(summary.return_pct)})` : ''
-                      } all time`}
-                </div>
+              {!detailsLoading && (
+                <Link
+                  className={`account-details__pnl account-details__pnl--${changeClass(totalGains)}`}
+                  to={`/portfolio/insights?account=${id}`}
+                >
+                  <span className="account-details__pnl-figure">
+                    {totalGains == null
+                      ? 'Performance insights'
+                      : hidden
+                        ? '••••••'
+                        : `${formatSignedMoney(totalGains)} all time`}
+                  </span>
+                  <ArrowRight size={15} className="account-details__pnl-arrow" />
+                </Link>
               )}
             </header>
 
             <div className="account-details__top">
-              <section className="account-details__stats">
-                <div className="account-details__stat">
-                  <span className="account-details__stat-label">Realized this month</span>
-                  <span
-                    className={`account-details__stat-value account-details__stat-value--${changeClass(
-                      monthRealized,
-                    )}`}
-                  >
-                    {realizedLoading || !realized
-                      ? '—'
-                      : secret(formatSignedMoney(monthRealized ?? 0))}
-                  </span>
-                </div>
-                <div className="account-details__stat">
-                  <span className="account-details__stat-label">Realized gains YTD</span>
-                  <span
-                    className={`account-details__stat-value account-details__stat-value--${changeClass(
-                      realized?.realized,
-                    )}`}
-                  >
-                    {realizedLoading || !realized
-                      ? '—'
-                      : secret(formatSignedMoney(realized.realized))}
-                  </span>
-                </div>
-                <div className="account-details__stat">
-                  <span className="account-details__stat-label">Unrealized gains</span>
-                  <span
-                    className={`account-details__stat-value account-details__stat-value--${changeClass(
-                      summary?.return_abs,
-                    )}`}
-                  >
-                    {secret(formatSignedMoney(summary?.return_abs))}
-                  </span>
-                </div>
-                <Link
-                  className="account-details__stats-link"
-                  to={`/portfolio/insights?account=${id}`}
-                >
-                  Performance insights →
-                </Link>
-              </section>
-
               <section className="account-details__allocation-card">
                 <h2 className="account-details__section-title">Allocation</h2>
                 <DonutChart
@@ -288,6 +299,55 @@ function AccountDetails() {
                     Totals are summed across currencies without conversion.
                   </p>
                 )}
+              </section>
+
+              <section className="account-details__activity-card">
+                <div className="account-details__activity-inner">
+                  <div className="account-details__activity-header">
+                    <h2 className="account-details__section-title">Recent activity</h2>
+                    {recentTrades.length > 0 && (
+                      <button
+                        type="button"
+                        className="account-details__expand"
+                        onClick={() => setShowActivity(true)}
+                        aria-label="Open full activity table"
+                      >
+                        <Maximize2 size={15} />
+                      </button>
+                    )}
+                  </div>
+                  {tradesLoading ? (
+                    <p className="account-details__activity-empty">Loading activity…</p>
+                  ) : recentTrades.length === 0 ? (
+                    <p className="account-details__activity-empty">No trades in this account yet.</p>
+                  ) : (
+                    <ul className="account-details__activity-list">
+                      {recentTrades.map((t) => (
+                        <li key={t.id}>
+                          <button
+                            type="button"
+                            className="account-details__activity"
+                            onClick={() => navigate(`/symbol/${encodeURIComponent(t.symbol)}`)}
+                          >
+                            <span
+                              className={`account-details__side account-details__side--${t.side}`}
+                            >
+                              {t.side === 'buy' ? 'Buy' : 'Sell'}
+                            </span>
+                            <span className="account-details__activity-ticker">{t.symbol}</span>
+                            <span className="account-details__activity-value">
+                              {/* DECIMAL columns arrive as strings. */}
+                              {secret(formatMoney(Number(t.quantity) * Number(t.price)))}
+                            </span>
+                            <span className="account-details__activity-date">
+                              {activityDate(t.traded_at)}
+                            </span>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
               </section>
             </div>
 

@@ -103,6 +103,14 @@ export function allocationTotal(holdings) {
   return holdings.reduce((sum, h) => (h.market_value != null ? sum + h.market_value : sum), 0);
 }
 
+export function currencyList(...lists) {
+  const seen = new Set();
+  for (const list of lists) {
+    for (const code of list ?? []) if (code) seen.add(code);
+  }
+  return [...seen].sort();
+}
+
 export function unpricedCount(holdings) {
   if (!holdings) return 0;
   return holdings.filter((h) => h.market_value == null).length;

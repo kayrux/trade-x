@@ -105,70 +105,63 @@
   color: var(--color-text-primary);
 }
 
-.account-details__change {
-  margin-top: 0.35rem;
-  font-size: 0.95rem;
+.account-details__currency {
+  align-self: flex-end;
+  padding-bottom: 0.4rem;
+  font-size: 0.85rem;
   font-weight: 600;
+  letter-spacing: 0.03em;
+  color: var(--color-text-muted);
 }
 
-.account-details__change--up { color: var(--color-pos); }
-.account-details__change--down { color: var(--color-neg); }
-.account-details__change--flat { color: var(--color-text-muted); }
+.account-details__pnl {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin-top: 0.5rem;
+  padding: 0.3rem 0.6rem;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  background: var(--color-surface);
+  font-size: 0.9rem;
+  font-weight: 600;
+  text-decoration: none;
+  color: var(--color-text-muted);
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
 
-/* Stats + allocation ------------------------------------------------------ */
-/* Side by side, matching the Portfolio page. */
+.account-details__pnl:hover {
+  background: var(--color-surface-hover);
+  border-color: var(--color-surface-active);
+}
+
+.account-details__pnl--up .account-details__pnl-figure { color: var(--color-pos); }
+.account-details__pnl--down .account-details__pnl-figure { color: var(--color-neg); }
+.account-details__pnl--flat .account-details__pnl-figure { color: var(--color-text-primary); }
+
+.account-details__pnl-arrow {
+  flex: 0 0 auto;
+  transition: transform 0.15s ease;
+}
+
+.account-details__pnl:hover .account-details__pnl-arrow {
+  transform: translateX(2px);
+}
+
+/* Allocation + activity --------------------------------------------------- */
 .account-details__top {
   display: grid;
-  grid-template-columns: minmax(0, 280px) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 360px);
   align-items: stretch;
   gap: 1rem;
   margin-bottom: 2rem;
 }
-
-.account-details__stats {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-  align-content: start;
-  gap: 14px 24px;
-  padding: 1rem 1.25rem;
-  background: var(--color-surface);
-  border: 1px solid var(--color-border);
-  border-radius: 12px;
-}
-
-.account-details__stat {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-}
-
-.account-details__stat-label {
-  font-size: 0.65rem;
-  text-transform: uppercase;
-  letter-spacing: 0.07em;
-  color: var(--color-text-muted);
-}
-
-.account-details__stat-value {
-  font-size: 1.15rem;
-  font-weight: 700;
-}
-
-.account-details__stat-value--up { color: var(--color-pos); }
-.account-details__stat-value--down { color: var(--color-neg); }
-.account-details__stat-value--flat { color: var(--color-text-primary); }
 
 .account-details__allocation-card {
   padding: 20px 24px;
   background: var(--color-surface);
   border: 1px solid var(--color-border);
   border-radius: 12px;
-}
-
-@media (max-width: 880px) {
-  .account-details__top {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }
 
 .account-details__allocation-card .account-details__section-title {
@@ -181,19 +174,151 @@
   color: var(--color-text-muted);
 }
 
-/* Spans the stat grid so it reads as a footer to the figures above it rather
-   than a fourth, empty stat. */
-.account-details__stats-link {
-  grid-column: 1 / -1;
-  margin-top: 0.25rem;
-  font-size: 0.82rem;
-  font-weight: 600;
-  color: var(--color-accent);
-  text-decoration: none;
+/* Activity rail ----------------------------------------------------------- */
+/* Contents are out of flow so the allocation card alone sets the row height. */
+.account-details__activity-card {
+  position: relative;
+  padding: 20px 0 20px 20px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
 }
 
-.account-details__stats-link:hover {
-  text-decoration: underline;
+.account-details__activity-inner {
+  position: absolute;
+  inset: 20px 0 20px 20px;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.account-details__activity-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding-right: 20px;
+  margin-bottom: 0.5rem;
+}
+
+.account-details__activity-card .account-details__section-title {
+  margin-bottom: 0;
+}
+
+.account-details__expand {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.3rem;
+  border: none;
+  background: transparent;
+  color: var(--color-text-muted);
+  cursor: pointer;
+  border-radius: 6px;
+  transition: color 0.15s ease, background 0.15s ease;
+}
+
+.account-details__expand:hover {
+  color: var(--color-text-primary);
+  background: var(--color-surface-hover);
+}
+
+.account-details__activity-list {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 0 8px 0 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.account-details__activity {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  padding: 0.7rem 0.6rem;
+  border: none;
+  border-bottom: 1px solid var(--color-border);
+  background: transparent;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.account-details__activity-list li:last-child .account-details__activity {
+  border-bottom: none;
+}
+
+.account-details__activity:hover {
+  background: var(--color-surface-hover);
+}
+
+.account-details__side {
+  flex: 0 0 auto;
+  min-width: 42px;
+  padding: 0.15rem 0.35rem;
+  border-radius: 4px;
+  font-size: 0.65rem;
+  font-weight: 500;
+  text-align: center;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--color-text-primary);
+}
+
+/* Not pos/neg colours: a buy isn't a gain. */
+.account-details__side--buy { background: var(--color-accent-subtle); }
+.account-details__side--sell { background: var(--color-surface-active); }
+
+.account-details__activity-ticker {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.9rem;
+  font-weight: 500;
+  color: var(--color-text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.account-details__activity-value {
+  flex: 0 0 auto;
+  font-size: 0.9rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-primary);
+}
+
+.account-details__activity-date {
+  flex: 0 0 auto;
+  min-width: 46px;
+  font-size: 0.8rem;
+  text-align: right;
+  color: var(--color-text-muted);
+}
+
+.account-details__activity-empty {
+  margin: 0;
+  padding-right: 20px;
+  font-size: 0.85rem;
+  color: var(--color-text-muted);
+}
+
+@media (max-width: 880px) {
+  .account-details__top {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .account-details__activity-inner {
+    position: static;
+    inset: auto;
+  }
+
+  .account-details__activity-list {
+    overflow-y: visible;
+  }
 }
 
 /* Holdings ---------------------------------------------------------------- */

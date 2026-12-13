@@ -4,7 +4,7 @@ import { Eye, EyeOff, ArrowRight, ChevronRight, Landmark, Wallet, Plus } from 'l
 import PageLayout from '../../components/layouts/PageLayout/PageLayout';
 import DonutChart from '../../components/ui/DonutChart/DonutChart';
 import AccountModal from '../../components/ui/AccountModal/AccountModal';
-import { fetchPortfolioSummary } from '../../lib/api/portfolio';
+import { fetchPortfolioSummary, fetchPortfolioRealized } from '../../lib/api/portfolio';
 import { useSnackbar } from '../../context/SnackbarContext';
 import { accountLabel } from '../../context/AccountContext';
 import {
@@ -16,6 +16,7 @@ import {
   allocationSlices,
   allocationTotal,
   unpricedCount,
+  currencyList,
 } from './portfolioFormat';
 import './Portfolio.css';
 
@@ -26,6 +27,7 @@ function Portfolio() {
   const [summary, setSummary] = useState(null);
   const [summaryLoading, setSummaryLoading] = useState(true);
 
+  const [realized, setRealized] = useState(null);
   const [hidden, setHidden] = useState(false);
   const [showNewAccount, setShowNewAccount] = useState(false);
 
@@ -46,6 +48,18 @@ function Portfolio() {
     loadSummary();
   }, [loadSummary]);
 
+  useEffect(() => {
+    let cancelled = false;
+    fetchPortfolioRealized()
+      .then((data) => !cancelled && setRealized(data))
+      .catch((err) => {
+        if (cancelled) return;
+        setRealized(null);
+        reportError(err);
+      });
+    return () => { cancelled = true; };
+  }, [reportError]);
+
   const accounts = summary?.accounts ?? [];
   const totalValue = summary?.total_value ?? 0;
 
@@ -64,9 +78,16 @@ function Portfolio() {
 
   const secret = (node) => (hidden ? '••••••' : node);
   const hasAccounts = !summaryLoading && accounts.length > 0;
-  // Totals mix currencies without converting, so only say so when more than one
-  // is actually in play.
-  const mixedCurrency = new Set(holdings.map((h) => h.currency).filter(Boolean)).size > 1;
+  // Realized gains may come from closed positions, so holdings alone miss currencies.
+  const currencies = currencyList(holdings.map((h) => h.currency), realized?.currencies);
+  const currency = currencies.length === 1 ? currencies[0] : null;
+  const mixedCurrency = currencies.length > 1;
+
+  // No percentage: uninvested cash isn't tracked, so any rate would overstate it.
+  const totalGains =
+    summary?.return_abs != null && realized?.lifetime_realized != null
+      ? Number(summary.return_abs) + Number(realized.lifetime_realized)
+      : null;
 
   return (
     <PageLayout>
@@ -86,6 +107,9 @@ function Portfolio() {
             <span className="portfolio__value">
               {summaryLoading ? '—' : secret(formatMoney(totalValue))}
             </span>
+            {!summaryLoading && currency && (
+              <span className="portfolio__currency">{currency}</span>
+            )}
             <button
               type="button"
               className="portfolio__eye"
@@ -95,21 +119,17 @@ function Portfolio() {
               {hidden ? <Eye size={18} /> : <EyeOff size={18} />}
             </button>
           </div>
-          {/* The P&L figure doubles as the way into Performance Insights, which
-              is where the rest of the P&L detail now lives. */}
           {!summaryLoading && (
             <Link
-              className={`portfolio__pnl portfolio__pnl--${changeClass(summary?.return_abs)}`}
+              className={`portfolio__pnl portfolio__pnl--${changeClass(totalGains)}`}
               to="/portfolio/insights"
             >
               <span className="portfolio__pnl-figure">
-                {summary?.return_abs == null
+                {totalGains == null
                   ? 'Performance insights'
                   : hidden
                     ? '••••••'
-                    : `${formatSignedMoney(summary.return_abs)}${
-                        summary.return_pct != null ? ` (${formatPercent(summary.return_pct)})` : ''
-                      } all time`}
+                    : `${formatSignedMoney(totalGains)} all time`}
               </span>
               <ArrowRight size={15} className="portfolio__pnl-arrow" />
             </Link>
@@ -166,6 +186,14 @@ function Portfolio() {
                               <span className="portfolio__holding-ticker">{h.symbol}</span>
                               <span className="portfolio__holding-qty">
                                 {formatQty(h.quantity)} share{h.quantity === 1 ? '' : 's'}
+                              </span>
+                            </span>
+                            <span className="portfolio__holding-prices">
+                              <span className="portfolio__holding-price">
+                                {h.price != null ? formatMoney(h.price) : '—'}
+                              </span>
+                              <span className="portfolio__holding-avg">
+                                Avg {h.avg_cost != null ? formatMoney(h.avg_cost) : '—'}
                               </span>
                             </span>
                             <span className="portfolio__holding-figures">

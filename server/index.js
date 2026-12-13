@@ -54,8 +54,8 @@ cron.schedule('0 0 * * *', () => syncCommodities(true));
 // Check tracked channels for new videos every hour
 cron.schedule('0 * * * *', syncAllChannels);
 
-// Keep quotes warm for watchlisted symbols. Without this, symbol_quotes is only
-// written when someone opens a symbol's page, so sidebar prices go stale (and
+// Keep quotes warm for watchlisted and held symbols. Without this, symbol_quotes is only
+// written when someone opens a symbol's page, so sidebar and holding prices go stale (and
 // their % change turns wrong, since prev_close staled with them). The job is a
 // no-op outside the US session and skips symbols refreshed in the last 90s, so
 // most ticks cost nothing.
