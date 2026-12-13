@@ -56,7 +56,7 @@ function TradeEditModal({ symbol, trade, onCancel, onSaved }) {
 
   const qty = Number(form.quantity);
   const price = Number(form.price);
-  const estimatedCost =
+  const total =
     form.quantity !== '' && form.price !== '' && Number.isFinite(qty) && Number.isFinite(price)
       ? qty * price
       : null;
@@ -159,9 +159,9 @@ function TradeEditModal({ symbol, trade, onCancel, onSaved }) {
         </label>
 
         <div className="trade-edit__estimate">
-          <span>Estimated cost</span>
+          <span>Total</span>
           <span className="trade-edit__estimate-value">
-            {estimatedCost != null ? `${dollar(estimatedCost)} ${form.currency}` : '—'}
+            {total != null ? `${dollar(total)} ${form.currency}` : '—'}
           </span>
         </div>
 

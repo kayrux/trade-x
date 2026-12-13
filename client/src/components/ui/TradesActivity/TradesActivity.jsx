@@ -1,5 +1,6 @@
 import { useState, useMemo } from 'react';
 import { ChevronDown } from 'lucide-react';
+import ConfirmDialog from '../ConfirmDialog/ConfirmDialog';
 import './TradesActivity.css';
 
 const numFmt = new Intl.NumberFormat('en-US', {
@@ -46,6 +47,18 @@ function qtyLabel(val) {
 // and the chart markers refresh with it.
 function TradesActivity({ symbol, trades, loading, accountName, onEdit, onDelete }) {
   const [expandedId, setExpandedId] = useState(null);
+  const [pendingDelete, setPendingDelete] = useState(null);
+  const [deleting, setDeleting] = useState(false);
+
+  async function confirmDelete() {
+    setDeleting(true);
+    try {
+      await onDelete(pendingDelete.id);
+    } finally {
+      setDeleting(false);
+      setPendingDelete(null);
+    }
+  }
 
   // Trades are oldest-first; show newest-first, grouped by calendar day.
   const activityGroups = useMemo(() => {
@@ -138,7 +151,7 @@ function TradesActivity({ symbol, trades, loading, accountName, onEdit, onDelete
                         <button
                           type="button"
                           className="trades-activity__delete"
-                          onClick={() => onDelete(t.id)}
+                          onClick={() => setPendingDelete(t)}
                         >
                           Delete
                         </button>
@@ -150,6 +163,27 @@ function TradesActivity({ symbol, trades, loading, accountName, onEdit, onDelete
             })}
           </div>
         ))
+      )}
+
+      {pendingDelete && (
+        <ConfirmDialog
+          title="Delete trade?"
+          confirmLabel="Delete"
+          busyLabel="Deleting…"
+          tone="danger"
+          busy={deleting}
+          onConfirm={confirmDelete}
+          onCancel={() => setPendingDelete(null)}
+        >
+          <p>
+            <strong>
+              {sideLabel(pendingDelete.side)} {qtyLabel(pendingDelete.quantity)} {symbol} @{' '}
+              {dollarAmount(pendingDelete.price, pendingDelete.currency)}
+            </strong>{' '}
+            on {pendingDelete.traded_at.split('T')[0]} will be removed from {accountName}.
+          </p>
+          <p>This can&apos;t be undone.</p>
+        </ConfirmDialog>
       )}
     </section>
   );
