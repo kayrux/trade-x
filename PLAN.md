@@ -38,7 +38,12 @@ Backend (Node/Express)
     ├── /picks       — YouTuber picks + performance    ← Phase 3
     ├── /channels    — pipeline control & sync history ← Phase 3
     ├── /auth        — register / login / me           ← Phase 4
-    └── watchlist & portfolio routes                   ← Phase 5
+    ├── /watchlists  — per-user lists                  ← Phase 5
+    ├── /accounts    — investment accounts             ← Phase 6
+    ├── /trades      — buy/sell executions             ← Phase 6
+    ├── /holdings    — derived positions               ← Phase 6
+    └── /portfolio   — priced summary, value history,
+                       realized gains                  ← Phase 5/6
     ↓
 Postgres
     ├── symbols, symbol_quotes                         ← Phase 1
@@ -46,8 +51,9 @@ Postgres
     │   candle_coverage, + weekly/monthly views        ← Phase 2
     ├── tracked_channels, videos, picks                ← Phase 3
     ├── users                                          ← Phase 4
-    └── watchlists, watchlist_symbols,
-        portfolio_holdings                             ← Phase 5
+    ├── watchlists, watchlist_symbols                  ← Phase 5
+    └── accounts, trades, portfolio_holdings,
+        portfolio_value_daily                          ← Phase 6
     ↓
 REST API
     ↓
@@ -56,7 +62,9 @@ React Frontend
     ├── Historical OHLCV charts         ← Phase 2
     ├── YouTuber Picks views            ← Phase 3
     ├── Auth + account page             ← Phase 4
-    └── Watchlist & portfolio views     ← Phase 5
+    ├── Watchlist sidebar               ← Phase 5
+    └── Portfolio, Account Details,
+        Insights, symbol-page trading   ← Phase 5/6
 ```
 
 ---
@@ -75,6 +83,9 @@ React Frontend
 | Cache layer | None (no Redis) | Symbol list is small (~10k rows), Postgres is fast enough |
 | Chart library | TradingView Lightweight Charts | Performant, purpose-built for financial charts |
 | Auth | JWT in `localStorage`, `Bearer` header | Simplest to build and debug; works when client and API are on different hosts |
+| Holdings | Derived from trades by full replay (avg-cost), never written directly | Edits, deletes and back-dated trades all stay correct |
+| Value history | Lazily-filled per-day cache, today computed live | Past closes are immutable; no nightly job to maintain |
+| Multi-currency | Summed nominally, no FX | Personal-scale simplification; each position is correct in its own currency |
 | Redistribution | None | Keeps the project within every provider's personal ToS |
 
 ---
@@ -145,6 +156,16 @@ See [Accounts — Phase 4 Detail](#accounts--phase-4-detail) below.
       chart (buy/sell markers) and roll up into `portfolio_holdings`
 - [x] Portfolio value over time — market value reconstructed from trades × daily closes, cached
       per (account, day) in `portfolio_value_daily`, recomputed live for today
+- [x] Multiple investment accounts per user (TFSA, RRSP, …); nickname optional, falls back to type
+- [x] Realized gains — per-sell events re-derived from trades, grouped by ticker / day / month /
+      year; `/portfolio/insights` page with a realized-gains calendar and per-ticker table
+- [x] Allocation donut on Portfolio and Account Details (holdings merged by ticker)
+- [x] Account activity — trade history rail + full activity modal on Account Details
+- [x] Held positions stay priced — `syncQuotes` covers held symbols as well as watchlisted ones,
+      and priced portfolio reads refresh stale quotes on demand
+- [x] Symbol page trading — sticky trade panel (price defaults to the live quote, Reset button),
+      per-account holdings card, trade activity list, edit-in-modal, and confirmation dialogs
+      before recording a trade or deleting one
 
 ---
 
@@ -153,7 +174,8 @@ See [Accounts — Phase 4 Detail](#accounts--phase-4-detail) below.
 > **Migration convention:** migrations live in `server/migrations/` and are applied by hand
 > (`psql $DATABASE_URL -f <file>`) — there is no runner. Number each file with the **next
 > unused** prefix. Note that `002` was accidentally used twice (`002_commodities.sql` and
-> `002_youtuber_picks.sql`); don't repeat that.
+> `002_youtuber_picks.sql`); don't repeat that. The latest is `010_account_name_optional.sql`,
+> so the next is `011`.
 
 ### Phase 1 — Core Tables
 
@@ -288,14 +310,21 @@ an `account`, not the user directly; **ownership is normalized through `accounts
 child tables carry no `user_id`). Each trade anchors a chart marker and feeds the per-account
 `portfolio_holdings` recompute. Full DDL in `008_accounts.sql`.
 
+> **Migration history:** `007_trades.sql` first created `trades` / `portfolio_holdings` keyed by
+> `user_id`. `008_accounts.sql` **drops and recreates** both under `accounts` — it is not safe to
+> re-run once real trades exist. `010_account_name_optional.sql` makes `accounts.name` nullable.
+
 ```sql
 CREATE TABLE accounts (
     id         UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     user_id    UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    name       VARCHAR NOT NULL,
+    name       VARCHAR,            -- optional nickname (010); UI falls back to type
     type       VARCHAR,            -- TFSA | RRSP | Margin | Cash | … (label only)
     created_at TIMESTAMP DEFAULT NOW()
 );
+CREATE INDEX idx_accounts_user ON accounts (user_id, created_at);
+-- NULL names are distinct, so several unnamed accounts are allowed.
+-- "name or type must be present" is enforced in the route, not the schema.
 CREATE UNIQUE INDEX idx_accounts_user_name_lower ON accounts (user_id, LOWER(name));
 
 CREATE TABLE trades (
@@ -354,6 +383,17 @@ CREATE TABLE portfolio_value_daily (
 > clears the account's cached rows (`invalidateAccountValueCache`) because an edit/delete changes
 > history retroactively; they recompute on the next read. Values are **summed nominally across
 > currencies** — no FX conversion (same simplification the holdings UI makes).
+
+**Realized gains** have no table of their own. `portfolio_holdings.realized_pnl` is an undated
+lifetime scalar, so `lib/realized.js` replays each symbol's **full** trade history and emits one
+dated event per sell; every realized view is a grouping of those events. Filter the events by
+year, never the trades — a year-filtered replay would treat every sell as a sale of zero-cost
+shares.
+
+**Pricing held positions.** Priced portfolio reads (`pricedHoldings`) refresh any holding whose
+quote is older than 60s before pricing it, capped at 30 Finnhub calls per request and deduped
+across concurrent requests (`refreshStaleQuotes` in `lib/quotes.js`). The `syncQuotes` cron also
+covers every symbol with a non-zero holding, alongside watchlisted ones.
 
 ---
 
@@ -429,18 +469,20 @@ sell depends on) is rejected `400` and rolled back.
 | Method | Path | Auth | Description |
 | ------ | ---- | ---- | ----------- |
 | GET | `/accounts` | required | → `[{ id, name, type, created_at }]`, oldest first |
-| POST | `/accounts` | required | `{ name, type? }` → `201` the new account. Blank name / duplicate → `400` |
-| PATCH | `/accounts/:id` | required | `{ name?, type? }` → the updated account |
+| POST | `/accounts` | required | `{ name?, type? }` → `201` the new account. Needs a name or a type; duplicate name → `400` |
+| PATCH | `/accounts/:id` | required | `{ name?, type? }` → the updated account. `name: ""` clears the nickname; the result must keep a name or a type |
 | DELETE | `/accounts/:id` | required | → `204`; its trades + holdings cascade away |
 | GET | `/trades?account_id=…&symbol=AAPL` | required | → `[{ id, account_id, symbol, side, quantity, price, currency, traded_at, note, updated_at }]`, oldest first. `account_id` required, `symbol` optional |
 | POST | `/trades` | required | `{ account_id, symbol, side, quantity, price, currency, traded_at, note? }` → `201`. Unknown ticker / oversell → `400` |
 | PATCH | `/trades/:id` | required | Partial `{ side?, quantity?, price?, currency?, traded_at?, note? }` → the updated trade. Oversell → `400` |
 | DELETE | `/trades/:id` | required | → `204`. Deleting a buy that a later sell needs → `400` |
 | GET | `/holdings?account_id=…` | required | → `[{ symbol, quantity, avg_cost, realized_pnl, currency, updated_at }]`. `?all=1` includes flat (closed) positions |
-| GET | `/portfolio/summary` | required | → `{ total_value, cost_basis, return_abs, return_pct, accounts: [{ id, name, type, value, cost_basis, return_abs, return_pct }] }`. Positions priced at the current market |
+| GET | `/portfolio/summary` | required | → `{ total_value, cost_basis, return_abs, return_pct, accounts: [{ id, name, type, value, cost_basis, return_abs, return_pct }], holdings: [...] }`. Positions priced at the current market; `holdings` is merged by ticker across accounts (allocation donut) |
 | GET | `/portfolio/history?range=ytd` | required | → `{ range, series: [{ date, value, invested }] }` summed across all the user's accounts. `range` ∈ `1w`\|`1m`\|`3m`\|`6m`\|`ytd`\|`1y`\|`all` |
 | GET | `/portfolio/accounts/:id` | required | → `{ account, summary, holdings: [{ symbol, name, currency, quantity, avg_cost, price, market_value, cost_value, realized_pnl, return_abs, return_pct }] }`. Foreign/missing → `404` |
 | GET | `/portfolio/accounts/:id/history?range=ytd` | required | → `{ range, series: [{ date, value, invested }] }` for one account |
+| GET | `/portfolio/realized?year=2026` | required | → `{ year, years, realized, ytd_realized, lifetime_realized, currencies, by_symbol, by_day, by_month, by_year }` across all accounts. `year` defaults to the current UTC year; invalid → `400` |
+| GET | `/portfolio/accounts/:id/realized?year=2026` | required | Same shape, for one account |
 
 > **`invested` is cumulative net contributions** to that day (Σ buy cost − Σ sell proceeds), from trades only. The client rebases the chart to `value + (investedLast − invested)` so a deposit (a buy) is treated as capital present from the start rather than a gain — otherwise a fresh buy would step the line up and read as a huge return. The rebased line still ends at the real current value.
 
