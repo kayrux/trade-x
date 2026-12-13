@@ -1,0 +1,245 @@
+.trades-panel {
+  background: var(--color-navbar-bg);
+  border: 1px solid var(--color-navbar-border);
+  border-radius: 12px;
+  padding: 20px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.trades-panel__heading {
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--color-text-primary);
+  margin: 0;
+}
+
+/* Account selector */
+.trades-panel__account-bar {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.trades-panel__account-select {
+  flex: 1;
+  min-width: 160px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--color-navbar-border);
+  background: var(--color-input-bg);
+  color: var(--color-text-primary);
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.trades-panel__account-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.trades-panel__account-actions button {
+  padding: 7px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--color-navbar-border);
+  background: transparent;
+  color: var(--color-text-muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.trades-panel__account-actions button:hover {
+  color: var(--color-text-primary);
+  border-color: var(--color-accent);
+}
+
+.trades-panel__empty-state {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.trades-panel__empty-state > p {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--color-text-muted);
+}
+
+.trades-panel__account-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.trades-panel__account-form input,
+.trades-panel__account-form select {
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--color-navbar-border);
+  background: var(--color-input-bg);
+  color: var(--color-text-primary);
+  font-size: 0.85rem;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+/* Form */
+.trades-panel__form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.trades-panel__side-toggle {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.trades-panel__side {
+  padding: 8px 0;
+  border-radius: 8px;
+  border: 1px solid var(--color-navbar-border);
+  background: var(--color-input-bg);
+  color: var(--color-text-muted);
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
+}
+
+.trades-panel__side--buy.is-active {
+  background: rgba(34, 197, 94, 0.14);
+  border-color: var(--color-pos);
+  color: var(--color-pos);
+}
+
+.trades-panel__side--sell.is-active {
+  background: rgba(239, 68, 68, 0.14);
+  border-color: var(--color-neg);
+  color: var(--color-neg);
+}
+
+.trades-panel__fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(90px, 1fr));
+  gap: 10px;
+}
+
+.trades-panel__field select {
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--color-navbar-border);
+  background: var(--color-input-bg);
+  color: var(--color-text-primary);
+  font-size: 0.85rem;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.trades-panel__field select:focus {
+  outline: none;
+  border-color: var(--color-accent);
+}
+
+.trades-panel__field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.trades-panel__field > span {
+  font-size: 0.65rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--color-text-muted);
+}
+
+.trades-panel__field input {
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--color-navbar-border);
+  background: var(--color-input-bg);
+  color: var(--color-text-primary);
+  font-size: 0.85rem;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+/* The date input can't shrink below its yyyy-mm-dd + picker icon width, so give it a full row. */
+.trades-panel__field--date {
+  grid-column: 1 / -1;
+}
+
+.trades-panel__field input[type='date'] {
+  padding-right: 6px;
+}
+
+.trades-panel__field input:focus {
+  outline: none;
+  border-color: var(--color-accent);
+}
+
+.trades-panel__estimate {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--color-navbar-border);
+  font-size: 0.8rem;
+  color: var(--color-text-muted);
+}
+
+.trades-panel__estimate-value {
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: var(--color-text-primary);
+}
+
+.trades-panel__actions {
+  display: flex;
+  gap: 10px;
+}
+
+.trades-panel__submit {
+  flex: 1;
+  padding: 9px 0;
+  border-radius: 8px;
+  border: none;
+  background: var(--color-accent);
+  color: #fff;
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+  text-transform: capitalize;
+}
+
+.trades-panel__submit:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.trades-panel__reset {
+  padding: 9px 16px;
+  border-radius: 8px;
+  border: 1px solid var(--color-navbar-border);
+  background: transparent;
+  color: var(--color-text-muted);
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.trades-panel__reset:hover:not(:disabled) {
+  background: var(--color-surface-hover);
+  color: var(--color-text-primary);
+}
+
+.trades-panel__reset:disabled {
+  opacity: 0.6;
+  cursor: default;
+}

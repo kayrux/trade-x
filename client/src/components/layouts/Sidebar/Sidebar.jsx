@@ -2,6 +2,8 @@ import { NavLink } from 'react-router-dom';
 import {
   LayoutDashboard,
   Sparkles,
+  Briefcase,
+  ChartLine,
   PanelLeftClose,
   PanelLeftOpen,
 } from 'lucide-react';
@@ -68,6 +70,22 @@ function Sidebar() {
           <NavLink to="/picks" className={itemClass}>
             <Sparkles size={20} className="sidebar__icon" />
             <span className="sidebar__item-label">Picks</span>
+          </NavLink>
+        ))}
+
+        {/* `end` because Insights is a child route — without it both pills
+            would light at once on /portfolio/insights. */}
+        {navTip('Portfolio', (
+          <NavLink to="/portfolio" end className={itemClass}>
+            <Briefcase size={20} className="sidebar__icon" />
+            <span className="sidebar__item-label">Portfolio</span>
+          </NavLink>
+        ))}
+
+        {navTip('Insights', (
+          <NavLink to="/portfolio/insights" className={itemClass}>
+            <ChartLine size={20} className="sidebar__icon" />
+            <span className="sidebar__item-label">Insights</span>
           </NavLink>
         ))}
       </nav>

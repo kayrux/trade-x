@@ -60,6 +60,8 @@ function WatchlistPanel({ collapsed }) {
   // Which list the manage dialog should land on — the one just created.
   const [manageStartId, setManageStartId] = useState(null);
   const menuRef = useRef(null);
+  const listRef = useRef(null);
+  const scrollTimer = useRef(null);
 
   const symbols = useMemo(() => activeWatchlist?.symbols ?? [], [activeWatchlist]);
 
@@ -76,6 +78,18 @@ function WatchlistPanel({ collapsed }) {
   useEffect(() => {
     if (collapsed) setMenuOpen(false);
   }, [collapsed]);
+
+  useEffect(() => () => clearTimeout(scrollTimer.current), []);
+
+  // Toggled on the node rather than through state — a scroll shouldn't re-render
+  // every row.
+  function flagScrolling() {
+    const el = listRef.current;
+    if (!el) return;
+    el.classList.add('watchlist__list--scrolling');
+    clearTimeout(scrollTimer.current);
+    scrollTimer.current = setTimeout(() => el.classList.remove('watchlist__list--scrolling'), 800);
+  }
 
   function selectSymbol(sym) {
     navigate(`/symbol/${encodeURIComponent(sym)}`);
@@ -154,7 +168,7 @@ function WatchlistPanel({ collapsed }) {
         </div>
       </div>
 
-      <div className="watchlist__list">
+      <div className="watchlist__list" ref={listRef} onScroll={flagScrolling}>
         {loading ? (
           <p className="watchlist__empty">Loading…</p>
         ) : !signedIn ? (

@@ -13,6 +13,10 @@ const channelsRouter = require('./src/routes/channels');
 const picksRouter = require('./src/routes/picks');
 const authRouter = require('./src/routes/auth');
 const watchlistsRouter = require('./src/routes/watchlists');
+const accountsRouter = require('./src/routes/accounts');
+const tradesRouter = require('./src/routes/trades');
+const holdingsRouter = require('./src/routes/holdings');
+const portfolioRouter = require('./src/routes/portfolio');
 const { attachUser } = require('./src/middleware/auth');
 
 const app = express();
@@ -32,6 +36,10 @@ app.use('/news', newsRouter);
 app.use('/channels', channelsRouter);
 app.use('/picks', picksRouter);
 app.use('/watchlists', watchlistsRouter);
+app.use('/accounts', accountsRouter);
+app.use('/trades', tradesRouter);
+app.use('/holdings', holdingsRouter);
+app.use('/portfolio', portfolioRouter);
 
 // Sync symbols once at startup, then daily at midnight
 syncSymbols();
@@ -46,8 +54,8 @@ cron.schedule('0 0 * * *', () => syncCommodities(true));
 // Check tracked channels for new videos every hour
 cron.schedule('0 * * * *', syncAllChannels);
 
-// Keep quotes warm for watchlisted symbols. Without this, symbol_quotes is only
-// written when someone opens a symbol's page, so sidebar prices go stale (and
+// Keep quotes warm for watchlisted and held symbols. Without this, symbol_quotes is only
+// written when someone opens a symbol's page, so sidebar and holding prices go stale (and
 // their % change turns wrong, since prev_close staled with them). The job is a
 // no-op outside the US session and skips symbols refreshed in the last 90s, so
 // most ticks cost nothing.

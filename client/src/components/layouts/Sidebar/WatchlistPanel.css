@@ -135,6 +135,38 @@
   min-height: 0;
   overflow-y: auto;
   padding: 4px 8px 8px;
+  scrollbar-color: transparent transparent;
+}
+
+/* The gutter stays reserved so revealing the thumb never reflows the rows. */
+.watchlist__list:hover,
+.watchlist__list--scrolling {
+  scrollbar-color: var(--color-scrollbar-thumb) transparent;
+}
+
+.watchlist__list::-webkit-scrollbar-thumb {
+  background: transparent;
+  transition: background 0.2s ease;
+}
+
+.watchlist__list:hover::-webkit-scrollbar-thumb,
+.watchlist__list--scrolling::-webkit-scrollbar-thumb {
+  background: var(--color-scrollbar-thumb);
+  background-clip: padding-box;
+}
+
+.watchlist__list::-webkit-scrollbar-thumb:hover {
+  background: var(--color-scrollbar-thumb-hover);
+  background-clip: padding-box;
+}
+
+/* No room for a gutter on the collapsed rail. */
+.sidebar--collapsed .watchlist__list {
+  scrollbar-width: none;
+}
+
+.sidebar--collapsed .watchlist__list::-webkit-scrollbar {
+  display: none;
 }
 
 .watchlist__row {

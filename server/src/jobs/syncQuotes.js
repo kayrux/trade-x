@@ -5,12 +5,12 @@ if (require.main === module) require("dotenv").config();
 const pool = require("../db");
 const { isCommodity, refreshQuote } = require("../lib/quotes");
 
-// Keeps symbol_quotes warm for symbols people actually watch. Without this the
-// only writer is the single-symbol page route, so a sidebar row shows whatever
-// price was stored the last time someone opened that symbol's page — which can
-// be days old, with a stale prev_close making the % change wrong too.
+// Keeps symbol_quotes warm for symbols people actually watch or hold. Without
+// this the only writer is the single-symbol page route, so a sidebar row or a
+// portfolio position is priced at whatever was stored the last time someone
+// opened that symbol's page — which can be days old.
 //
-// Scope is deliberately the watchlisted set, not all 31k symbols: Finnhub
+// Scope is deliberately watchlisted + held symbols, not all 31k: Finnhub
 // allows 60 calls/min, so the work has to stay bounded and predictable.
 
 // Finnhub: 60 calls/min. Spacing plus the per-run cap keeps a single run inside
@@ -58,15 +58,19 @@ function isMarketHours(now = new Date()) {
 }
 
 /**
- * Symbols on at least one watchlist whose stored quote is stale, oldest first
- * so a list longer than the per-run cap still gets fully refreshed over
- * consecutive runs rather than starving its tail.
+ * Watchlisted or held symbols whose stored quote is stale, oldest first so a
+ * set longer than the per-run cap still gets fully refreshed over consecutive
+ * runs rather than starving its tail.
  */
-async function staleWatchlistedSymbols() {
+async function staleTrackedSymbols() {
   const { rows } = await pool.query(
-    `SELECT DISTINCT s.id, s.symbol, s.exchange, q.synced_at
-     FROM watchlist_symbols ws
-     JOIN symbols s ON s.id = ws.symbol_id
+    `SELECT s.id, s.symbol, s.exchange, q.synced_at
+     FROM (
+       SELECT symbol_id FROM watchlist_symbols
+       UNION
+       SELECT symbol_id FROM portfolio_holdings WHERE quantity <> 0
+     ) tracked
+     JOIN symbols s ON s.id = tracked.symbol_id
      LEFT JOIN symbol_quotes q ON q.symbol_id = s.id
      WHERE q.synced_at IS NULL OR q.synced_at < NOW() - ($1::int * INTERVAL '1 millisecond')
      ORDER BY q.synced_at NULLS FIRST
@@ -78,7 +82,7 @@ async function staleWatchlistedSymbols() {
 }
 
 /**
- * Refresh stored quotes for watchlisted symbols.
+ * Refresh stored quotes for watchlisted and held symbols.
  * @param {boolean} force  Run outside market hours (used by the CLI entry point).
  */
 async function syncQuotes(force = false) {
@@ -91,7 +95,7 @@ async function syncQuotes(force = false) {
   running = true;
 
   try {
-    const symbols = await staleWatchlistedSymbols();
+    const symbols = await staleTrackedSymbols();
     if (symbols.length === 0) return;
 
     let refreshed = 0;
@@ -104,7 +108,7 @@ async function syncQuotes(force = false) {
       }
       await sleep(REQUEST_SPACING_MS);
     }
-    console.log(`[quotes] refreshed ${refreshed}/${symbols.length} watchlisted symbols.`);
+    console.log(`[quotes] refreshed ${refreshed}/${symbols.length} watchlisted/held symbols.`);
   } catch (err) {
     console.error("[quotes] sync failed:", err.message);
   } finally {

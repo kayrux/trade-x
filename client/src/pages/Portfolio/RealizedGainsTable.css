@@ -1,0 +1,78 @@
+/* Same table recipe as the holdings tables on these two pages, restated under
+   this block's own names rather than reaching into a page's stylesheet. */
+.realized-gains__table-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  background: var(--color-surface);
+}
+
+.realized-gains__table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+}
+
+.realized-gains__table th {
+  text-align: left;
+  padding: 0.85rem 1rem;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--color-text-muted);
+  border-bottom: 1px solid var(--color-border);
+  white-space: nowrap;
+}
+
+.realized-gains__table th.num,
+.realized-gains__table td.num {
+  text-align: right;
+}
+
+.realized-gains__table td {
+  padding: 0.85rem 1rem;
+  color: var(--color-text-primary);
+  border-bottom: 1px solid var(--color-border);
+  white-space: nowrap;
+}
+
+.realized-gains__row {
+  cursor: pointer;
+  transition: background 0.12s ease;
+}
+
+.realized-gains__row:hover {
+  background: var(--color-surface-hover);
+}
+
+.realized-gains__row:last-child td {
+  border-bottom: none;
+}
+
+.realized-gains__sym {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.realized-gains__ticker {
+  font-weight: 700;
+}
+
+.realized-gains__name {
+  font-size: 0.78rem;
+  color: var(--color-text-muted);
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.realized-gains__abs { font-weight: 600; }
+.realized-gains__abs--up { color: var(--color-pos); }
+.realized-gains__abs--down { color: var(--color-neg); }
+.realized-gains__abs--flat { color: var(--color-text-muted); }
+
+.realized-gains__empty {
+  color: var(--color-text-muted);
+  font-size: 0.9rem;
+  padding: 1rem;
+}

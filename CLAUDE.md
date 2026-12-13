@@ -56,7 +56,11 @@ Node/Express (server/)
     ├── /news        — company + market news
     ├── /picks       — YouTuber picks + performance
     ├── /channels    — pipeline control (mutations are admin-only)
-    └── /watchlists  — per-user lists (every route requires auth)
+    ├── /watchlists  — per-user lists (every route requires auth)
+    ├── /accounts    — investment accounts (TFSA, RRSP, …)
+    ├── /trades      — buy/sell executions; each mutation recomputes holdings
+    ├── /holdings    — derived positions, read-only
+    └── /portfolio   — priced summary, value history, realized gains
     ↓
 PostgreSQL
     ├── symbols, symbol_quotes
@@ -64,7 +68,8 @@ PostgreSQL
     │   (+ symbol_candles_weekly / _monthly VIEWS)
     ├── tracked_channels, videos, picks
     ├── users
-    └── watchlists, watchlist_symbols
+    ├── watchlists, watchlist_symbols
+    └── accounts, trades, portfolio_holdings, portfolio_value_daily
     ↓
 React (client/)
 ```
@@ -78,27 +83,35 @@ This is **Create React App**, not Vite — the entry points are `src/index.js` a
 src/
 ├── pages/              # One folder per route/view, with a co-located .css
 │   ├── Home/
-│   ├── Symbol/         # SymbolPage.jsx — /symbol/:ticker. Quote, chart, news
+│   ├── Symbol/         # SymbolPage.jsx — /symbol/:ticker. Quote, chart, trades, news
+│   ├── Portfolio/      # /portfolio — value chart, allocation, accounts list
+│   ├── AccountDetails/ # /account-details/:id — one account's holdings + activity
+│   ├── PerformanceInsights/ # /portfolio/insights — realized-gains calendar + table
 │   ├── YouTuberPicks/  # Picks table, video detail, sync history
 │   ├── Auth/           # Login.jsx, Register.jsx, shared Auth.css
-│   └── Account/
+│   └── Account/        # /account — the user's profile, not an investment account
 ├── components/
 │   ├── RequireAuth.jsx # Route guard
-│   ├── ui/             # CandleChart, SymbolDetail, TablePagination, …
+│   ├── ui/             # CandleChart, TradesPanel, ConfirmDialog, DonutChart, …
 │   ├── forms/          # SearchBar
 │   └── layouts/        # PageLayout, Navbar, Sidebar (+ WatchlistPanel)
-├── hooks/              # useSymbolSearch, useQuote, useCandles, usePicks, …
+├── hooks/              # useSymbolSearch, useQuote, useCandles, useTrades, …
 ├── lib/
 │   ├── api/            # One file per backend resource; plain fetch, no client lib
 │   ├── constants/      # API_BASE_URL, TABLE_PAGE_SIZE, MIC name/currency maps
 │   └── utils/          # marketHours.js only — not a grab-bag; think before adding
-├── context/            # Theme, Auth, Watchlist, Snackbar, Layout
+├── context/            # Theme, Auth, Watchlist, Account, Snackbar, Layout
 └── styles/             # variables.css — CSS custom properties, light + dark
 ```
 
 There is no `/watchlists` page — watchlists live in the Sidebar's `WatchlistPanel`, with
 create/rename/delete/reorder in `ui/ManageWatchlistsModal` and add/remove via `ui/WatchlistStar`.
 `/dashboard` is a legacy redirect, not a view.
+
+Trades are recorded on the symbol page, not the portfolio pages: `ui/TradesPanel` (add form),
+`ui/TradesActivity` (list), `ui/TradeEditModal` (edit). The selected investment account is shared
+app-wide through `AccountContext`. For yes/no confirmations use `ui/ConfirmDialog` rather than
+`window.confirm` or a one-off modal.
 
 **Conventions:**
 - Styling is plain CSS with BEM-ish class names and a co-located `.css` per component. Use
@@ -107,25 +120,47 @@ create/rename/delete/reorder in `ui/ManageWatchlistsModal` and add/remove via `u
 - API modules use bare `fetch`, throw on `!res.ok`, and surface the server's `error` field.
 - There is no `types/` directory. This is JavaScript, not TypeScript.
 
+## Comments
+
+Applies to all code — client, server, Python, and SQL.
+
+- Default to no comment. Self-explanatory code gets none: don't restate what a name, a
+  signature, or an obvious line already says.
+- Comment only what the code can't say itself — a non-obvious *why*, an external constraint
+  (rate limits, provider quirks), or a workaround that looks wrong without the reason.
+- Keep them to one line where possible. No block headers, no section banners, no JSDoc
+  unless the shape is genuinely unclear from the code.
+- Delete stale comments as you change code; a wrong comment is worse than none.
+
 ## Database
 
 Full DDL lives in `PLAN.md`. Two points that aren't obvious from the schema:
 
 - `symbols` syncs daily; `symbol_quotes` refreshes far more often. Separate tables for the
   differing cadence, avoiding sparse NULLs.
-- **Two things write `symbol_quotes`**, and only these: `GET /symbols/:symbol`, which refreshes
-  live when the row is older than 30s, and the `syncQuotes` cron. Everything else, including
-  `GET /symbols/batch`, reads whatever is stored. A symbol that neither path covers keeps a stale
+- **Only these write `symbol_quotes`**: `GET /symbols/:symbol` (refreshes when the row is older
+  than 30s), the `syncQuotes` cron, the picks route's capped opportunistic refresh, and priced
+  portfolio reads (`pricedHoldings` → `refreshStaleQuotes`, 60s staleness, max 30 calls per
+  request, deduped across concurrent requests). Everything else, including
+  `GET /symbols/batch`, reads whatever is stored. A symbol none of these cover keeps a stale
   price *and* a stale `prev_close`, which makes its % change wrong, not just old.
-- `syncQuotes` (`*/2 * * * 1-5`) covers **only symbols on a watchlist** — the full 31k table can't
+- `syncQuotes` (`*/2 * * * 1-5`) covers **only watchlisted or held symbols** — the full 31k table can't
   fit in Finnhub's 60 calls/min. It no-ops outside the US session and skips rows refreshed in the
   last 90s, so most ticks cost nothing.
 - **Weekly and monthly candles are VIEWS**, derived from daily rows. Only `daily` is stored —
   never insert weekly/monthly rows.
 - **`symbols.id` is a FIGI, not the ticker**, and ~28 tickers (TEVA, ARB, …) appear on two rows
   with different ids. Any ticker → id lookup needs `DISTINCT ON (symbol) … ORDER BY symbol, id`
-  so the same ticker always resolves to the same row — see `resolveSymbolIds` in
-  `routes/watchlists.js`. Without it, one ticker can land on a watchlist twice under two ids.
+  so the same ticker always resolves to the same row — use `resolveSymbolIds` in
+  `lib/symbols.js`. Without it, one ticker can land on a watchlist twice under two ids.
+- **`portfolio_holdings` is derived — never write it directly.** Write a `trade` and call
+  `recomputeHolding()` in the same transaction; it replays the full history (avg-cost) and
+  throws `OversellError` (→ `400`, rollback) if a sell would go negative. Trade mutations must
+  also call `invalidateAccountValueCache()`, since `portfolio_value_daily` caches past days.
+- **Realized gains are re-derived from trades** (`lib/realized.js`), not read from
+  `realized_pnl`. Replay each symbol's full history and filter the resulting sell events by
+  year — filtering trades first would price every sell against zero cost.
+- Portfolio totals add currencies together nominally; there is no FX conversion.
 
 Symbol lookup is a B-tree prefix query — no fuzzy search, no Redis:
 
@@ -140,8 +175,9 @@ WHERE s.symbol LIKE 'AAP%';
 
 `server/migrations/*.sql`, applied **by hand** (`psql $DATABASE_URL -f <file>`) — there is no
 runner. Number each new file with the next unused prefix; `002` was accidentally used twice,
-so check before naming. The latest is `006_watchlists.sql`, so the next is `007`. Write
-statements to be re-runnable (`IF NOT EXISTS`, `ON CONFLICT`).
+so check before naming. The latest is `010_account_name_optional.sql`, so the next is `011`.
+Write statements to be re-runnable (`IF NOT EXISTS`, `ON CONFLICT`). The exception is
+`008_accounts.sql`, which drops and recreates `trades` / `portfolio_holdings` — never re-run it.
 
 ## Auth
 
@@ -158,33 +194,37 @@ server throws at startup without it.
 - Client: `useAuth()` from `context/AuthContext`. Admin-only controls render behind `isAdmin`,
   which is cosmetic — the server check is the real boundary. Calls to admin-gated routes must
   use `authFetch` from `lib/api/auth.js`, not bare `fetch`.
-- **`/watchlists` is the one resource where reads are not public.** Every route is
-  `requireAuth` and scoped to the caller: a list that doesn't exist and one owned by someone
-  else both answer `404`, so ids can't be probed. A non-UUID `:id` is screened out and
-  treated as not-found rather than reaching Postgres and surfacing as a 500. Keep that shape
-  — go through `findOwned()` in `routes/watchlists.js` for any new `:id` route.
+- **Per-user resources are not public**: `/watchlists`, `/accounts`, `/trades`, `/holdings` and
+  `/portfolio`. Every route is `requireAuth` and scoped to the caller: a row that doesn't exist
+  and one owned by someone else both answer `404`, so ids can't be probed. A non-UUID `:id` is
+  screened out (`UUID_RE` in `lib/symbols.js`) and treated as not-found rather than reaching
+  Postgres and surfacing as a 500. Keep that shape — go through `findOwned()` in
+  `routes/watchlists.js` or `findOwnedAccount()` in `lib/accounts.js` for any new `:id` route.
+  Trades and holdings carry no `user_id`; ownership runs through `accounts.user_id`.
 
 ## Development Phases
 
-Phases 1–4 (core, charts, YouTuber Picks, accounts) are complete. Phase 6 is trade tracking.
-See `PLAN.md`. Complete each phase before the next.
+Phases 1–4 (core, charts, YouTuber Picks, accounts) are complete. See `PLAN.md`.
 
-**Phase 5 is partially done.** Of its three parts:
+**Phase 5 is done except share links.**
 
 - Watchlists — **done**, end to end (`006_watchlists.sql`, `/watchlists`, sidebar + modal).
-- Portfolio holdings — **not started**. The `portfolio_holdings` DDL is drafted in `PLAN.md`
-  but no migration applies it and there is no route, API module, or page.
+- Portfolio holdings and views — **done**, delivered through Phase 6's trades: holdings are
+  derived from trades, shown on `/portfolio` and `/account-details/:id`.
 - Public share links — **not started**. `watchlists.is_public` exists and is returned by the
   API, but nothing sets it: `PATCH /watchlists/:id` accepts only `name`, and there is no
   unauthenticated read route. Sharing by raw watchlist UUID would make the id its own secret,
   which cuts against the deliberate 404 rule documented under Auth — decide on a separate
   share token before building it.
 
+**Phase 6 (trades) is built:** investment accounts, trades with chart markers, derived holdings,
+value history, realized gains with the `/portfolio/insights` page, and held-symbol quote refresh.
+
 ## External APIs
 
 | Source | Limits & notes |
 | ------ | -------------- |
-| Finnhub | 60 calls/min. Symbol list daily; quotes every 2 min for watchlisted symbols during market hours, capped at 40 per run. Schema at `finnhub-schema.json` |
+| Finnhub | 60 calls/min. Symbol list daily; quotes every 2 min for watchlisted and held symbols during market hours, capped at 40 per run. Schema at `finnhub-schema.json` |
 | Alpha Vantage | **25 requests/day** — startup sync is freshness-guarded. Schema at `alphavantage-schema.json`. Commodities namespaced `AV:*` to avoid colliding with real tickers (WTI, GOLD are live NYSE symbols) |
 | yfinance | Via the Python service. No key, no hard limit |
 | YouTube Data API | Quota-limited — the admin gate exists partly to protect it |
