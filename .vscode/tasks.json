@@ -26,6 +26,14 @@
       "problemMatcher": []
     },
     {
+      "label": "Install Dependencies",
+      "type": "shell",
+      "command": "cd server; npm install; cd ../client; npm install; cd ../server/python; python -m pip install -r requirements.txt",
+      "options": { "cwd": "${workspaceFolder}" },
+      "presentation": { "panel": "dedicated", "reveal": "always" },
+      "problemMatcher": []
+    },
+    {
       "label": "Start All Servers",
       "dependsOn": ["Node Server", "Python Server", "React Client"],
       "dependsOrder": "parallel",
