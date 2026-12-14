@@ -86,6 +86,8 @@ React Frontend
 | Holdings | Derived from trades by full replay (avg-cost), never written directly | Edits, deletes and back-dated trades all stay correct |
 | Value history | Lazily-filled per-day cache, today computed live | Past closes are immutable; no nightly job to maintain |
 | Multi-currency | Summed nominally, no FX | Personal-scale simplification; each position is correct in its own currency |
+| Sharing | View-only grants to named users, groups or the public (signed-in users only); no links, no roles | No token to leak or rotate; anyone without a grant gets the same `404` as a missing row |
+| Stock splits | Not adjusted — trades keep their as-entered share count and price | Known limitation; a fix can apply split ratios during the holdings replay without changing stored trades |
 | Redistribution | None | Keeps the project within every provider's personal ToS |
 
 ---
@@ -123,11 +125,11 @@ Complete each phase before moving to the next.
 - [x] Performance tracking (% since mention) with opportunistic quote refresh
 - [x] Per-video detail page and sync history page, both paginated
 
-### Phase 4 — Accounts ✅ Complete
+### Phase 4 — Users ✅ Complete
 
-Accounts come **before** watchlists and portfolios: those, and the trade tracking planned
+Users come **before** watchlists and portfolios: those, and the trade tracking planned
 later, are all per-user data. Building them against a global schema would mean a painful
-`user_id` backfill afterwards. Accounts first means every one of those tables is born owned.
+`user_id` backfill afterwards. Users first means every one of those tables is born owned.
 
 - [x] `users` table (email, username, bcrypt password hash, `is_admin`)
 - [x] `POST /auth/register`, `POST /auth/login`, `GET /auth/me`
@@ -138,7 +140,7 @@ later, are all per-user data. Building them against a global schema would mean a
 - [x] Navbar account menu
 - [x] Hide admin-only pipeline controls in the Picks UI for non-admins
 
-See [Accounts — Phase 4 Detail](#accounts--phase-4-detail) below.
+See [Users — Phase 4 Detail](#users--phase-4-detail) below.
 
 ### Phase 5 — Watchlists & Portfolios ← **Current focus**
 
@@ -148,9 +150,18 @@ See [Accounts — Phase 4 Detail](#accounts--phase-4-detail) below.
 - [x] Portfolio views — `/portfolio` (total value chart + per-account "Investing" list) and
       `/account-details/:id` (account value chart + priced holdings table), on the `/portfolio/*`
       routes and the `portfolio_value_daily` history cache
-- [ ] Public share links for watchlists and portfolios (read-only)
+- [ ] Sharing — view-only, revocable, no links, no roles. One share covers one investment
+      account or one watchlist; sharing a whole portfolio means sharing each account
+  - [ ] Audiences: named users (exact username match) and the public (any signed-in user);
+        groups join as an audience in Phase 8
+  - [ ] "People with access" on each account and watchlist, with revoke (takes effect immediately)
+  - [ ] "Shared with me" sidebar section; a recipient can leave a share. No accept step
+  - [ ] Viewers see the full read-only view: holdings, value history, trades, realized gains
+  - [ ] Per-share "show trade notes" toggle, off by default
+  - [ ] `/u/:username` profile page listing that user's public shares
+  - [ ] Rename `/account` → `/profile` ("account" means investment account only)
 
-### Phase 6 — Trades & Activity
+### Phase 6 — Trades & Activity ✅ Complete
 
 - [x] Trade tracking on top of user accounts — dated buy/sell executions that pin the symbol's
       chart (buy/sell markers) and roll up into `portfolio_holdings`
@@ -166,6 +177,26 @@ See [Accounts — Phase 4 Detail](#accounts--phase-4-detail) below.
 - [x] Symbol page trading — sticky trade panel (price defaults to the live quote, Reset button),
       per-account holdings card, trade activity list, edit-in-modal, and confirmation dialogs
       before recording a trade or deleting one
+
+### Phase 7 — Notes
+
+A private place to think about investing, separate from any one trade. Two forms:
+
+- [ ] Journal entries — dated Markdown entries (e.g. notes on a video you watched); editable,
+      date can be changed, optional source link
+- [ ] Pages — living Markdown documents for points you want kept in view (e.g. investing rules)
+- [ ] Pinned pages shown in the sidebar
+- [ ] `$TICKER` tags link entries and pages to symbols; the symbol page lists "Your notes"
+- [ ] Private to the author — never visible through a share
+
+### Phase 8 — Groups & Posts
+
+A private, Discord-style circle of users who discuss investing together. Not yet designed.
+
+- [ ] Groups — create, invite members, leave
+- [ ] Posts — what members say to a group; can point to a symbol, trade or account.
+      Separate from journal entries and pages, which stay private
+- [ ] Groups as a sharing audience
 
 ---
 
@@ -279,7 +310,7 @@ CREATE TABLE watchlists (
     id         UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     user_id    UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     name       VARCHAR NOT NULL,
-    is_public  BOOLEAN NOT NULL DEFAULT FALSE,  -- reserved for the share links below
+    is_public  BOOLEAN NOT NULL DEFAULT FALSE,  -- the public audience: visible to every signed-in user
     created_at TIMESTAMP DEFAULT NOW()
 );
 
@@ -301,6 +332,9 @@ CREATE INDEX idx_watchlist_symbols_order ON watchlist_symbols (watchlist_id, pos
 
 > `portfolio_holdings` was reshaped in Phase 6 to hang off an account, not the user — see below.
 ```
+
+> **Sharing DDL — to be designed.** Open question: one `shares` table covering accounts and
+> watchlists, or one table per resource.
 
 ### Phase 6 — Investment Accounts, Trades & Holdings
 
@@ -395,6 +429,10 @@ quote is older than 60s before pricing it, capped at 30 Finnhub calls per reques
 across concurrent requests (`refreshStaleQuotes` in `lib/quotes.js`). The `syncQuotes` cron also
 covers every symbol with a non-zero holding, alongside watchlisted ones.
 
+### Phase 7 — Notes
+
+> **DDL to be designed** — journal entries, pages, and their `$TICKER` symbol tags.
+
 ---
 
 ## API Endpoints
@@ -488,7 +526,7 @@ sell depends on) is rejected `400` and rolled back.
 
 ---
 
-## Accounts — Phase 4 Detail
+## Users — Phase 4 Detail
 
 ### Decisions
 
@@ -498,7 +536,7 @@ sell depends on) is rejected `400` and rolled back.
 | Registration | email + username + password, bcrypt (cost 12). `username` is stored now so later profile/social features have a stable handle |
 | Access scope | Reads stay public; pipeline writes require `users.is_admin` |
 | Picks ownership | Stays global — no `user_id` on `tracked_channels` / `videos` / `picks` |
-| UI scope | `/login`, `/register`, `/account`, plus the Navbar account menu |
+| UI scope | `/login`, `/register`, `/account` (becomes `/profile` in Phase 5), plus the Navbar account menu |
 
 ### Server
 
@@ -563,7 +601,21 @@ Server (`server/.env`) — never read or edited by tooling; maintain it by hand:
 - **Finnhub:** personal use only — no redistribution, no commercial use. Data must be deleted if the subscription ends.
 - **Alpha Vantage:** free tier, 25 requests/day. Same personal-use posture.
 - **YouTube / Gemini:** quota-limited; the admin gate in Phase 4 exists partly to stop anonymous callers from spending it.
-- Phase 5 sharing features (public watchlists, portfolios) are likely fine for a portfolio project but would require commercial agreements if the app ever goes public.
+- Phase 5 sharing (watchlists and accounts shown to other signed-in users, with live prices) is likely fine for a portfolio project but would require commercial agreements if the app ever goes public.
+
+---
+
+## Backlog
+
+Raised and deliberately deferred:
+
+- Username autocomplete when sharing (more social; exposes usernames to search)
+- Discover feed of public shares
+- AI video summaries into journal entries (spends Gemini quota — needs a per-user cap)
+- Free-form topic tags on notes
+- Sharing pages with groups
+- Stock-split adjustment in the holdings replay
+- Final names for journal entries and pages
 
 ---
 
