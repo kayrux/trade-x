@@ -211,21 +211,25 @@ server throws at startup without it.
 
 ## Development Phases
 
-Phases 1–4 (core, charts, YouTuber Picks, accounts) are complete. See `PLAN.md`.
+Phases 1–4 (core, charts, YouTuber Picks, users) and Phase 6 (trades) are complete. See
+`PLAN.md`. Order from here: finish Phase 5, then Phase 7 (Notes), then Phase 8 (Groups & Posts).
 
-**Phase 5 is done except share links.**
+"Account" means an **investment account** (TFSA, RRSP, …). The person is a **user**; the
+`/account` page is their profile and is due to become `/profile`. See `GLOSSARY.md`.
+
+**Phase 5 is done except sharing.**
 
 - Watchlists — **done**, end to end (`006_watchlists.sql`, `/watchlists`, sidebar + modal).
 - Portfolio holdings and views — **done**, delivered through Phase 6's trades: holdings are
   derived from trades, shown on `/portfolio` and `/account-details/:id`.
-- Public share links — **not started**. `watchlists.is_public` exists and is returned by the
-  API, but nothing sets it: `PATCH /watchlists/:id` accepts only `name`, and there is no
-  unauthenticated read route. Sharing by raw watchlist UUID would make the id its own secret,
-  which cuts against the deliberate 404 rule documented under Auth — decide on a separate
-  share token before building it.
+- Sharing — **not started; behavior decided, DDL not.** A share is view-only access to one
+  investment account or one watchlist, given to a named user (exact username), the public
+  (any signed-in user — `watchlists.is_public`), or later a group. **There are no share links
+  and no tokens**, and no roles. Keep the 404 rule from Auth: a user without a grant gets the
+  same `404` as for a missing row. Sharing never makes anything visible to logged-out visitors.
 
-**Phase 6 (trades) is built:** investment accounts, trades with chart markers, derived holdings,
-value history, realized gains with the `/portfolio/insights` page, and held-symbol quote refresh.
+**Phase 7 (Notes)** — private journal entries and pages, `$TICKER`-tagged. Never visible
+through a share. **Phase 8 (Groups & Posts)** is outlined only.
 
 ## External APIs
 
@@ -251,3 +255,17 @@ deleted if a subscription ends.
 
 When spawning agents via the Agent tool, explicitly include all restrictions from this file in
 the subagent prompt. Subagents start fresh and do not inherit the parent conversation's context.
+
+## Agent skills
+
+### Issue tracker
+
+Issues live in GitHub Issues on `kayrux/trade-x`, managed with the `gh` CLI. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Uses the five default labels: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: one `GLOSSARY.md` and `docs/adr/` at the repo root, created as needed. See `docs/agents/domain.md`.
