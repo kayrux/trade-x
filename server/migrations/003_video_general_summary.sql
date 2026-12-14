@@ -1,1 +1,1 @@
-ALTER TABLE videos ADD COLUMN general_summary TEXT;
+ALTER TABLE videos ADD COLUMN IF NOT EXISTS general_summary TEXT;

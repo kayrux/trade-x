@@ -1,4 +1,4 @@
-CREATE TABLE tracked_channels (
+CREATE TABLE IF NOT EXISTS tracked_channels (
     id                  UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     youtube_channel_id  VARCHAR UNIQUE NOT NULL,
     uploads_playlist_id VARCHAR NOT NULL,
@@ -8,7 +8,7 @@ CREATE TABLE tracked_channels (
     created_at          TIMESTAMP DEFAULT NOW()
 );
 
-CREATE TABLE videos (
+CREATE TABLE IF NOT EXISTS videos (
     id                UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     channel_id        UUID NOT NULL REFERENCES tracked_channels(id),
     youtube_video_id  VARCHAR UNIQUE NOT NULL,
@@ -23,7 +23,7 @@ CREATE TABLE videos (
     created_at        TIMESTAMP DEFAULT NOW()
 );
 
-CREATE TABLE picks (
+CREATE TABLE IF NOT EXISTS picks (
     id                      UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     video_id                UUID NOT NULL REFERENCES videos(id),
     symbol_id               VARCHAR REFERENCES symbols(id),
@@ -41,5 +41,5 @@ CREATE TABLE picks (
     created_at              TIMESTAMP DEFAULT NOW()
 );
 
-CREATE INDEX idx_picks_symbol   ON picks(symbol_id);
-CREATE INDEX idx_videos_published ON videos(published_at);
+CREATE INDEX IF NOT EXISTS idx_picks_symbol   ON picks(symbol_id);
+CREATE INDEX IF NOT EXISTS idx_videos_published ON videos(published_at);

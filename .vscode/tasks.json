@@ -12,7 +12,7 @@
     {
       "label": "Python Server",
       "type": "shell",
-      "command": "uvicorn candle_service:app --port 5001",
+      "command": "py -3.12 -m uvicorn candle_service:app --port 5001",
       "options": { "cwd": "${workspaceFolder}/server/python" },
       "presentation": { "panel": "dedicated", "reveal": "always" },
       "problemMatcher": []
