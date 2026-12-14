@@ -173,11 +173,18 @@ WHERE s.symbol LIKE 'AAP%';
 
 ### Migrations
 
-`server/migrations/*.sql`, applied **by hand** (`psql $DATABASE_URL -f <file>`) — there is no
-runner. Number each new file with the next unused prefix; `002` was accidentally used twice,
-so check before naming. The latest is `010_account_name_optional.sql`, so the next is `011`.
-Write statements to be re-runnable (`IF NOT EXISTS`, `ON CONFLICT`). The exception is
-`008_accounts.sql`, which drops and recreates `trades` / `portfolio_holdings` — never re-run it.
+`server/migrations/*.sql`, applied by `npm run db:setup` (in `server/`), which creates the
+database if missing and runs each pending file once, in filename order, recording it in
+`schema_migrations`. `000_base_schema.sql` creates the base market-data tables, so an empty
+database builds from migrations alone — no dump needed. A database built by hand before the
+runner existed has no `schema_migrations`; the runner refuses it until told what's applied
+(`-- --baseline` or `-- --baseline=<file>`).
+
+Number each new file with the next unused prefix; `002` was accidentally used twice, so check
+before naming. The latest is `010_account_name_optional.sql`, so the next is `011`. Write
+statements to be re-runnable (`IF NOT EXISTS`, `ON CONFLICT`). The exception is
+`008_accounts.sql`, which drops and recreates `trades` / `portfolio_holdings` — never re-run it
+by hand; the runner's tracking is what keeps it to one run.
 
 ## Auth
 
